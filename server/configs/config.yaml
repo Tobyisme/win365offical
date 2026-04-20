@@ -1,0 +1,16 @@
+server:
+  port: 8080
+  base_domain: localhost
+database:
+  url: postgres://toby:postgres@localhost:5432/win369?sslmode=disable
+  max_conns: 10
+jwt:
+  secret: change-me-in-production
+  ttl_hours: 24
+line:
+  channel_id: ""
+  channel_secret: ""
+  channel_access_token: ""
+  liff_id: ""
+logging:
+  level: info

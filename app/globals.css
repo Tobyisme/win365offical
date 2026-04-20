@@ -1,26 +1,123 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Layered backgrounds — ~4-6% brightness step between layers */
+  --background: #0D1220;
+  --surface: #151B2C;
+  --surface-2: #1E2540;
+  --surface-3: #2A3253;
+
+  /* Borders — low-key, nearly invisible */
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.09);
+
+  /* Brand — deep crimson (not warning red) */
+  --accent: #C11A2B;
+  --accent-2: #E0283B;
+  --accent-glow: rgba(193, 26, 43, 0.25);
+
+  /* Secondary — composed royal blue */
+  --secondary: #3766D4;
+  --secondary-2: #5685E6;
+
+  /* Gold accent — low-sat amber, no neon feel */
+  --gold: #E8A83A;
+
+  /* Text */
+  --foreground: #E7EAF2;
+  --muted: #8B93A7;
+  --muted-2: #5F677C;
+
+  /* Status */
+  --success: #22C55E;
+  --warn: #F59E0B;
+  --danger: #E0283B;
+
+  /* Legacy aliases (kept so any stray references still resolve) */
+  --brand-red: var(--accent);
+  --brand-red-2: var(--accent-2);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted: var(--muted);
+  --color-muted-2: var(--muted-2);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-secondary: var(--secondary);
+  --color-secondary-2: var(--secondary-2);
+  --color-gold: var(--gold);
+  --color-success: var(--success);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-brand-red: var(--accent);
+  --color-brand-red-2: var(--accent-2);
+  --font-sans: var(--font-noto-tc);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
+
+body {
+  font-family: var(--font-noto-tc), "PingFang TC", "Microsoft JhengHei",
+    Arial, system-ui, sans-serif;
+  background:
+    radial-gradient(1400px 700px at 20% 10%, rgba(193, 26, 43, 0.05), transparent 65%),
+    radial-gradient(1200px 600px at 80% 90%, rgba(55, 102, 212, 0.04), transparent 65%),
+    var(--background);
+  /* 不用 background-attachment: fixed — iOS overscroll bounce 會把 body 背景
+     當成固定尺寸、露出 html 以外的白邊。html 本身是 --background，底下保證不漏。 */
+  color: var(--foreground);
+}
+
+@keyframes shimmer {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+.card-shimmer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.8s ease;
+  pointer-events: none;
+}
+
+.card-shimmer:hover::before {
+  transform: translateX(120%);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.animate-fade-in { animation: fade-in 0.2s ease-out; }
+.animate-scale-in { animation: scale-in 0.25s cubic-bezier(0.16, 1, 0.3, 1); }

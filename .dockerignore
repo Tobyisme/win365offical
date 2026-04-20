@@ -1,0 +1,42 @@
+# Shared ignore for both web and api builds.
+# Per-Dockerfile includes are explicit COPY statements so nothing cross-leaks.
+
+.git
+.gitignore
+.DS_Store
+.vscode
+.idea
+
+# node / Next.js build artifacts (rebuilt in image)
+node_modules
+.next
+out
+build
+*.tsbuildinfo
+next-env.d.ts
+
+# Go build artifacts
+server/bin
+server/tmp
+server/*.test
+server/cover.out
+
+# local env + secrets
+.env
+.env.*
+!.env.example
+!.env.docker.example
+
+# logs / coverage
+*.log
+coverage
+
+# docs + editor junk
+*.md
+!AGENTS.md
+memory
+
+# docker self-reference (avoid COPY cycles)
+Dockerfile*
+docker-compose*.yml
+.dockerignore
