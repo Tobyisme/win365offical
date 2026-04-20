@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"win369/server/internal/db/sqlcgen"
@@ -26,6 +28,12 @@ type CreateServiceReq struct {
 	Enabled     *bool   `json:"enabled,omitempty"`
 	SortOrder   *int32  `json:"sort_order,omitempty"`
 	Maintenance *bool   `json:"maintenance,omitempty"`
+	// Admin-proxy configuration (optional, off by default). When HasAgentAdmin
+	// is true, the upstream admin base URL must be provided. The auth token is
+	// optional — some upstreams don't require bearer auth.
+	HasAgentAdmin       *bool   `json:"has_agent_admin,omitempty"`
+	AgentAdminBaseURL   *string `json:"agent_admin_base_url,omitempty"`
+	AgentAdminAuthToken *string `json:"agent_admin_auth_token,omitempty"`
 }
 
 func (req CreateServiceReq) validate() error {
@@ -53,6 +61,13 @@ func (req CreateServiceReq) validate() error {
 	if !isValidSSOMode(req.SSOMode) {
 		return httpx.ErrBadRequest("invalid sso_mode")
 	}
+	// has_agent_admin defaults to false; only enforce the URL rule when it is
+	// explicitly turned on.
+	if req.HasAgentAdmin != nil && *req.HasAgentAdmin {
+		if req.AgentAdminBaseURL == nil || strings.TrimSpace(*req.AgentAdminBaseURL) == "" {
+			return httpx.ErrBadRequest("agent_admin_base_url is required when has_agent_admin is true")
+		}
+	}
 	return nil
 }
 
@@ -67,6 +82,12 @@ type UpdateServiceReq struct {
 	Enabled     *bool   `json:"enabled,omitempty"`
 	SortOrder   *int32  `json:"sort_order,omitempty"`
 	Maintenance *bool   `json:"maintenance,omitempty"`
+	// Admin-proxy configuration. All optional on PATCH; callers may send any
+	// subset. The base URL is validated when has_agent_admin is being turned on
+	// (either via this patch or already-true on the row).
+	HasAgentAdmin       *bool   `json:"has_agent_admin,omitempty"`
+	AgentAdminBaseURL   *string `json:"agent_admin_base_url,omitempty"`
+	AgentAdminAuthToken *string `json:"agent_admin_auth_token,omitempty"`
 }
 
 func (req UpdateServiceReq) validate() error {
@@ -88,6 +109,66 @@ func (req UpdateServiceReq) validate() error {
 		return httpx.ErrBadRequest("invalid sso_mode")
 	}
 	return nil
+}
+
+// ---------- response serialisation ----------
+
+// ServiceResponse is the JSON shape we return for service rows. It is a
+// stable copy of the sqlcgen.Service fields except that agent_admin_auth_token
+// is NEVER exposed (too sensitive — it authenticates Win369 against the
+// upstream admin API). Instead we surface a boolean indicator so the UI can
+// show "(已設定)" / "(未設定)" without ever handling the raw token value.
+type ServiceResponse struct {
+	ID                     uuid.UUID              `json:"id"`
+	Code                   string                 `json:"code"`
+	Name                   string                 `json:"name"`
+	Description            pgtype.Text            `json:"description"`
+	ServiceType            sqlcgen.ServiceType    `json:"service_type"`
+	SSOMode                sqlcgen.SsoMode        `json:"sso_mode"`
+	LaunchURL              string                 `json:"launch_url"`
+	IconURL                pgtype.Text            `json:"icon_url"`
+	Enabled                bool                   `json:"enabled"`
+	SortOrder              int32                  `json:"sort_order"`
+	CreatedAt              pgtype.Timestamptz     `json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz     `json:"updated_at"`
+	Maintenance            bool                   `json:"maintenance"`
+	DeletedAt              pgtype.Timestamptz     `json:"deleted_at"`
+	SsoSecret              string                 `json:"sso_secret"`
+	HasAgentAdmin          bool                   `json:"has_agent_admin"`
+	AgentAdminBaseURL      pgtype.Text            `json:"agent_admin_base_url"`
+	AgentAdminAuthTokenSet bool                   `json:"agent_admin_auth_token_set"`
+}
+
+// toServiceResponse converts a sqlcgen.Service to the redacted JSON shape.
+func toServiceResponse(s sqlcgen.Service) ServiceResponse {
+	return ServiceResponse{
+		ID:                     s.ID,
+		Code:                   s.Code,
+		Name:                   s.Name,
+		Description:            s.Description,
+		ServiceType:            s.ServiceType,
+		SSOMode:                s.SsoMode,
+		LaunchURL:              s.LaunchUrl,
+		IconURL:                s.IconUrl,
+		Enabled:                s.Enabled,
+		SortOrder:              s.SortOrder,
+		CreatedAt:              s.CreatedAt,
+		UpdatedAt:              s.UpdatedAt,
+		Maintenance:            s.Maintenance,
+		DeletedAt:              s.DeletedAt,
+		SsoSecret:              s.SsoSecret,
+		HasAgentAdmin:          s.HasAgentAdmin,
+		AgentAdminBaseURL:      s.AgentAdminBaseUrl,
+		AgentAdminAuthTokenSet: s.AgentAdminAuthToken.Valid && s.AgentAdminAuthToken.String != "",
+	}
+}
+
+func toServiceResponses(list []sqlcgen.Service) []ServiceResponse {
+	out := make([]ServiceResponse, 0, len(list))
+	for _, s := range list {
+		out = append(out, toServiceResponse(s))
+	}
+	return out
 }
 
 func isValidServiceType(s string) bool {
@@ -131,7 +212,7 @@ func (h *PlatformHandler) ListServices(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, httpx.ErrInternal("failed to list services"))
 		return
 	}
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"data": rows})
+	httpx.JSON(w, r, http.StatusOK, map[string]any{"data": toServiceResponses(rows)})
 }
 
 // CreateService creates a new service entry in the catalog.
@@ -166,6 +247,16 @@ func (h *PlatformHandler) CreateService(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	// Validate the upstream admin URL early (before touching DB) when the
+	// caller opts into the proxy config. Empty / absent when has_agent_admin
+	// is false — in that case the PATCH we'd otherwise need is skipped.
+	wantsAgentAdmin := req.HasAgentAdmin != nil && *req.HasAgentAdmin
+	if wantsAgentAdmin {
+		if err := validatePublicURL("agent_admin_base_url", strings.TrimSpace(*req.AgentAdminBaseURL)); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+	}
 
 	ssoMode := sqlcgen.SsoMode(req.SSOMode)
 	var ssoSecret string
@@ -179,7 +270,19 @@ func (h *PlatformHandler) CreateService(w http.ResponseWriter, r *http.Request) 
 		ssoSecret = s
 	}
 
-	row, err := h.Queries.CreateService(ctx, sqlcgen.CreateServiceParams{
+	// Use a single transaction so a mid-flight failure after the INSERT
+	// doesn't leave a half-configured service behind — either both the row
+	// and its agent-admin config land, or neither does.
+	tx, err := h.Pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		slog.ErrorContext(ctx, "begin tx (create service) failed", slog.Any("err", err))
+		httpx.Error(w, r, httpx.ErrInternal("failed to create service"))
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	qtx := h.Queries.WithTx(tx)
+
+	row, err := qtx.CreateService(ctx, sqlcgen.CreateServiceParams{
 		Code:        req.Code,
 		Name:        req.Name,
 		Description: textPtr(req.Description),
@@ -201,16 +304,49 @@ func (h *PlatformHandler) CreateService(w http.ResponseWriter, r *http.Request) 
 		httpx.Error(w, r, httpx.ErrInternal("failed to create service"))
 		return
 	}
+
+	// Apply the agent-admin fields in the same transaction if requested. The
+	// sqlc CreateService query doesn't carry these columns, so we set them
+	// via a follow-up UPDATE. auth_token is optional — empty string means
+	// "upstream doesn't need bearer auth".
+	if wantsAgentAdmin {
+		base := strings.TrimSpace(*req.AgentAdminBaseURL)
+		var tokenPtr pgtype.Text
+		if req.AgentAdminAuthToken != nil {
+			tokenPtr = pgtype.Text{String: *req.AgentAdminAuthToken, Valid: true}
+		} else {
+			tokenPtr = pgtype.Text{String: "", Valid: true}
+		}
+		row, err = qtx.UpdateService(ctx, sqlcgen.UpdateServiceParams{
+			ID:                  row.ID,
+			HasAgentAdmin:       pgtype.Bool{Bool: true, Valid: true},
+			AgentAdminBaseUrl:   pgtype.Text{String: base, Valid: true},
+			AgentAdminAuthToken: tokenPtr,
+		})
+		if err != nil {
+			slog.ErrorContext(ctx, "apply agent-admin fields (create) failed", slog.Any("err", err))
+			httpx.Error(w, r, httpx.ErrInternal("failed to create service"))
+			return
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		slog.ErrorContext(ctx, "commit tx (create service) failed", slog.Any("err", err))
+		httpx.Error(w, r, httpx.ErrInternal("failed to create service"))
+		return
+	}
+
 	slog.InfoContext(ctx, "service created",
 		slog.String("admin_id", adminID.String()),
 		slog.String("service_id", row.ID.String()),
 		slog.String("code", row.Code),
 		slog.Bool("sso_secret_generated", ssoSecret != ""),
+		slog.Bool("has_agent_admin", row.HasAgentAdmin),
 	)
 	// Audit: snapshot the created service. writeAudit's sanitiser strips
-	// sso_secret automatically, so we can pass the row whole.
+	// sso_secret and auth_token automatically, so we can pass the row whole.
 	writeAudit(ctx, r, "service.create", "service", row.ID.String(), nil, row)
-	httpx.JSON(w, r, http.StatusCreated, row)
+	httpx.JSON(w, r, http.StatusCreated, toServiceResponse(row))
 }
 
 // GetService returns a single service by id.
@@ -231,7 +367,7 @@ func (h *PlatformHandler) GetService(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, httpx.ErrInternal("failed to load service"))
 		return
 	}
-	httpx.JSON(w, r, http.StatusOK, row)
+	httpx.JSON(w, r, http.StatusOK, toServiceResponse(row))
 }
 
 // UpdateService patches a service entry.
@@ -280,15 +416,55 @@ func (h *PlatformHandler) UpdateService(w http.ResponseWriter, r *http.Request) 
 	// Before-snapshot so the audit shows the diff. Failure is non-fatal.
 	beforeRow, beforeErr := h.Queries.GetServiceByID(ctx, id)
 
+	// Agent-admin proxy rules:
+	//   - If has_agent_admin is being flipped to true (explicitly in the patch,
+	//     or already true with no override), agent_admin_base_url must be set
+	//     and must be a valid http(s) URL.
+	//   - If has_agent_admin is being flipped to false, we don't force clearing
+	//     the base URL / token (operator may want to re-enable later without
+	//     retyping). The proxy middleware gates on has_agent_admin so the
+	//     residual config is harmless.
+	resultingHasAgentAdmin := false
+	if beforeErr == nil {
+		resultingHasAgentAdmin = beforeRow.HasAgentAdmin
+	}
+	if req.HasAgentAdmin != nil {
+		resultingHasAgentAdmin = *req.HasAgentAdmin
+	}
+	if resultingHasAgentAdmin {
+		// Pick the effective base URL after the patch would apply. If the patch
+		// supplies one, use that; otherwise fall back to the before-row value.
+		effectiveBase := ""
+		if req.AgentAdminBaseURL != nil {
+			effectiveBase = strings.TrimSpace(*req.AgentAdminBaseURL)
+		} else if beforeErr == nil && beforeRow.AgentAdminBaseUrl.Valid {
+			effectiveBase = strings.TrimSpace(beforeRow.AgentAdminBaseUrl.String)
+		}
+		if effectiveBase == "" {
+			httpx.Error(w, r, httpx.ErrBadRequest("agent_admin_base_url is required when has_agent_admin is true"))
+			return
+		}
+		// If the patch supplies the URL, validate it; if it's only the stored
+		// one (already sanitised on its own insert path), re-validation is a
+		// defensive no-op against someone poking the DB directly.
+		if err := validatePublicURL("agent_admin_base_url", effectiveBase); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+	}
+
 	params := sqlcgen.UpdateServiceParams{
-		ID:          id,
-		Name:        textPtr(req.Name),
-		Description: textPtr(req.Description),
-		LaunchUrl:   textPtr(req.LaunchURL),
-		IconUrl:     textPtr(req.IconURL),
-		Enabled:     boolPtr(req.Enabled),
-		SortOrder:   int4Ptr(req.SortOrder),
-		Maintenance: boolPtr(req.Maintenance),
+		ID:                  id,
+		Name:                textPtr(req.Name),
+		Description:         textPtr(req.Description),
+		LaunchUrl:           textPtr(req.LaunchURL),
+		IconUrl:             textPtr(req.IconURL),
+		Enabled:             boolPtr(req.Enabled),
+		SortOrder:           int4Ptr(req.SortOrder),
+		Maintenance:         boolPtr(req.Maintenance),
+		HasAgentAdmin:       boolPtr(req.HasAgentAdmin),
+		AgentAdminBaseUrl:   textPtr(req.AgentAdminBaseURL),
+		AgentAdminAuthToken: textPtr(req.AgentAdminAuthToken),
 	}
 	if req.ServiceType != nil {
 		params.ServiceType = sqlcgen.NullServiceType{
@@ -344,7 +520,22 @@ func (h *PlatformHandler) UpdateService(w http.ResponseWriter, r *http.Request) 
 		beforeSnap = beforeRow
 	}
 	writeAudit(ctx, r, "service.update", "service", row.ID.String(), beforeSnap, row)
-	httpx.JSON(w, r, http.StatusOK, row)
+
+	// Extra audit row when has_agent_admin actually flipped. The main update
+	// audit already captures the before/after, but emitting a dedicated line
+	// for this specific transition makes grant-related super-admin decisions
+	// easy to search (filter by action="service.set_agent_admin").
+	if beforeErr == nil && req.HasAgentAdmin != nil && beforeRow.HasAgentAdmin != row.HasAgentAdmin {
+		writeAudit(ctx, r, "service.set_agent_admin", "service", row.ID.String(),
+			map[string]any{"has_agent_admin": beforeRow.HasAgentAdmin},
+			map[string]any{
+				"has_agent_admin":      row.HasAgentAdmin,
+				"agent_admin_base_url": row.AgentAdminBaseUrl.String,
+			},
+		)
+	}
+
+	httpx.JSON(w, r, http.StatusOK, toServiceResponse(row))
 }
 
 // RegenerateServiceSSOSecret rotates the SSO signing secret for a service.
@@ -400,7 +591,7 @@ func (h *PlatformHandler) RegenerateServiceSSOSecret(w http.ResponseWriter, r *h
 		"service_code": row.Code,
 		"sso_secret":   "rotated",
 	})
-	httpx.JSON(w, r, http.StatusOK, row)
+	httpx.JSON(w, r, http.StatusOK, toServiceResponse(row))
 }
 
 // DisableService soft-disables a service (enabled=false).

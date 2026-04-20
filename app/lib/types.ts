@@ -51,6 +51,31 @@ export type Service = {
   // user-facing /api/v1/services endpoint returns a trimmed view and never
   // exposes this. Empty string for public / signed_url modes.
   sso_secret: string;
+  // Admin-proxy configuration. Only present on admin endpoints. When
+  // has_agent_admin is true, agent_admin_base_url is required and the
+  // win369 proxy forwards admin-scope requests upstream.
+  has_agent_admin: boolean;
+  agent_admin_base_url: string | null;
+  // Indicator only — the raw token value is never sent to the client.
+  // true means "upstream bearer token is configured", false means "no token".
+  agent_admin_auth_token_set: boolean;
+};
+
+// ServiceAdminGrantView mirrors admin/ServiceAdminGrantView from
+// platform_service_grants.go. Returned by
+// GET /api/v1/admin/services/{id}/admin-grants.
+export type ServiceAdminGrantView = {
+  id: string;
+  service_id: string;
+  agent_line_id: string;
+  agent_line_code: string;
+  agent_line_name: string;
+  agent_enabled: boolean;
+  granted_by: string | null;
+  granted_at: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type AgentLineService = {
