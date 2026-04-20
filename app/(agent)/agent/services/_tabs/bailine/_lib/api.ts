@@ -220,10 +220,23 @@ export const bailineApi = {
 // upgraded and piped by the Go backend. We deliberately DO NOT attach a
 // `?token=` query param — auth piggy-backs on the same cookie the proxy uses
 // for HTTP, so the server wrapper can inject the upstream credentials during
-// the upgrade handshake. If the backend starts demanding an explicit query
-// token in the future, the change stays here.
+// the upgrade handshake.
+//
+// The `?agent_code=…` query param, on the other hand, IS required on the
+// agent subdomain: the WebSocket browser API can't set custom request
+// headers, so the agent-line resolver middleware relies on the query fallback
+// to scope the upgrade to the right tenant. Read from the same localStorage
+// key AgentAuthContext writes after login.
 export function bailineDashboardWsUrl(): string {
   if (typeof window === "undefined") return "";
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//${window.location.host}${PREFIX}/ws/dashboard`;
+  let agentCode = "";
+  try {
+    agentCode = window.localStorage.getItem("win369.agent.code") ?? "";
+  } catch {
+    // localStorage access blocked (private mode?); the upgrade will 403 and
+    // useBailineWs will loop its 3s reconnect — not great, but bounded.
+  }
+  const qs = agentCode ? `?agent_code=${encodeURIComponent(agentCode)}` : "";
+  return `${proto}//${window.location.host}${PREFIX}/ws/dashboard${qs}`;
 }

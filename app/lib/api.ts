@@ -38,6 +38,29 @@ export type ApiFetchOptions = {
   signal?: AbortSignal;
 };
 
+// Mirror of AGENT_CODE_STORAGE_KEY in app/(agent)/components/AuthContext.tsx.
+// Inlined here to avoid creating an import edge from app/lib → the agent
+// surface (lib stays surface-agnostic). The agent code is a subdomain
+// identity hint, not a credential — the backend only honors X-Agent-Code on
+// the agent.{base} host, so auto-forwarding it from storage is safe.
+const AGENT_CODE_STORAGE_KEY = "win369.agent.code";
+
+function readStoredAgentCode(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(AGENT_CODE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// Auto-inject X-Agent-Code for agent-scope paths so per-tab proxy calls
+// (e.g. /api/agent/services/sportbot/admin/...) don't have to thread the
+// code through every fetch helper. LIFF paths must never receive it.
+function shouldAutoInjectAgentCode(path: string): boolean {
+  return path.startsWith("/api/agent/") || path.startsWith("/api/v1/admin/");
+}
+
 // Paths that must never trigger the refresh+retry dance. Calling refresh on
 // these would either loop (the refresh endpoints themselves) or fight with
 // the ongoing auth handshake (login/logout/exchange).
@@ -112,7 +135,9 @@ async function performFetch<T>(
   };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (agentCode) headers["X-Agent-Code"] = agentCode;
+  const effectiveAgentCode =
+    agentCode ?? (shouldAutoInjectAgentCode(path) ? readStoredAgentCode() : null);
+  if (effectiveAgentCode) headers["X-Agent-Code"] = effectiveAgentCode;
 
   const url = path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
 

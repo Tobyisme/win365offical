@@ -17,7 +17,7 @@ import {
 } from "react";
 import { apiFetch, ApiError } from "@/app/lib/api";
 
-const PROXY_BASE = "/api/agent/services/sportbot/admin";
+const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
 
 // --- Types (inlined) ---
 interface Lottery539Draw {

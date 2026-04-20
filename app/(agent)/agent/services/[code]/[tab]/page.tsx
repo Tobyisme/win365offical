@@ -10,9 +10,12 @@
 import { use } from "react";
 import type { ComponentType } from "react";
 
+import SportbotAnalysis from "../../_tabs/sportbot/analysis";
+import SportbotRecommended from "../../_tabs/sportbot/recommended";
+import SportbotRecords from "../../_tabs/sportbot/records";
 import SportbotCodes from "../../_tabs/sportbot/codes";
 import SportbotSubscriptions from "../../_tabs/sportbot/subscriptions";
-import SportbotRecommendations from "../../_tabs/sportbot/recommendations";
+import SportbotAgents from "../../_tabs/sportbot/agents";
 import SportbotLottery539 from "../../_tabs/sportbot/lottery539";
 import BailineDashboard from "../../_tabs/bailine/dashboard";
 import BailineOverview from "../../_tabs/bailine/overview";
@@ -23,9 +26,12 @@ type Params = { code: string; tab: string };
 
 const TABS: Record<string, Record<string, ComponentType>> = {
   sportbot: {
+    analysis: SportbotAnalysis,
+    recommended: SportbotRecommended,
+    records: SportbotRecords,
     codes: SportbotCodes,
     subscriptions: SportbotSubscriptions,
-    recommendations: SportbotRecommendations,
+    agents: SportbotAgents,
     lottery539: SportbotLottery539,
   },
   bailine: {

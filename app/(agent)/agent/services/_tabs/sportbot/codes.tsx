@@ -1,7 +1,7 @@
 "use client";
 
 // Ported from sportbot frontend's CodesTab.tsx; rewired to win369's admin
-// proxy (/api/agent/services/sportbot/admin/codes) via apiFetch. Upstream
+// proxy (/api/agent/services/sportbot/api/admin/codes) via apiFetch. Upstream
 // scheme prefix on path is added; auth cookies + X-Internal-Token header
 // injection are handled by the Go backend. Visuals swapped from sportbot's
 // dark slate palette to win369's light zinc palette; lucide-react icons
@@ -47,7 +47,7 @@ interface CreateCodePayload {
   agent_id?: number;
 }
 
-const PROXY_BASE = "/api/agent/services/sportbot/admin";
+const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
 
 const PLATFORM_OPTIONS = ["博粹", "AT", "T8"] as const;
 

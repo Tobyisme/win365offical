@@ -1,7 +1,7 @@
 "use client";
 
 // Ported from sportbot SubscriptionsTab.tsx. Single endpoint:
-// GET /api/agent/services/sportbot/admin/subscriptions — the Go proxy
+// GET /api/agent/services/sportbot/api/admin/subscriptions — the Go proxy
 // injects X-Internal-Token / X-Agent-Scope, so apiFetch here sends no
 // Authorization header of its own.
 
@@ -20,7 +20,7 @@ interface Subscription {
   is_permanent: boolean;
 }
 
-const PROXY_BASE = "/api/agent/services/sportbot/admin";
+const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
 
 function IconRefresh({ size = 13 }: { size?: number }) {
   return (

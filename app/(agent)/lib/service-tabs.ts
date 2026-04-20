@@ -25,10 +25,13 @@ export type ServiceAdminTab = {
 // Tab layout per known service. Codes match services.code in the database.
 export const SERVICE_ADMIN_TABS: Record<string, ServiceAdminTab[]> = {
   sportbot: [
-    { slug: "codes", label: "Codes" },
-    { slug: "subscriptions", label: "Subscriptions" },
-    { slug: "recommendations", label: "Recommendations" },
-    { slug: "lottery539", label: "Lottery539" },
+    { slug: "analysis", label: "盤口分析" },
+    { slug: "recommended", label: "推薦牌卡" },
+    { slug: "records", label: "推薦紀錄" },
+    { slug: "codes", label: "授權碼" },
+    { slug: "subscriptions", label: "訂閱戶" },
+    { slug: "agents", label: "代理商" },
+    { slug: "lottery539", label: "539" },
   ],
   bailine: [
     { slug: "dashboard", label: "Dashboard" },

@@ -3,14 +3,14 @@
 // Ported from sportbot RecommendationRecordsTab.tsx. Read-only list of
 // historical picks grouped by date/game, scored against odds-result sides.
 // All fetches go through the win369 admin proxy:
-//   GET /api/agent/services/sportbot/admin/recommendations?...
+//   GET /api/agent/services/sportbot/api/admin/recommendations?...
 // The upstream's "all sports" mode fans out one request per sport in
 // parallel, same as the original.
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/app/lib/api";
 
-const PROXY_BASE = "/api/agent/services/sportbot/admin";
+const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
 
 // --- Types / constants (inlined from upstream lib/api.ts) ---
 type SportKey =
@@ -732,7 +732,7 @@ function buildRecommendationsPath(
   return `${PROXY_BASE}/recommendations${params.length ? `?${params.join("&")}` : ""}`;
 }
 
-export default function SportbotRecommendationsTab() {
+export default function SportbotRecordsTab() {
   const [records, setRecords] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");

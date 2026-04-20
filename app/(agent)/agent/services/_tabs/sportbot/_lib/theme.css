@@ -1,0 +1,114 @@
+/*
+ * Scoped utility classes for the ported sportbot admin tabs.
+ *
+ * Upstream sportbot frontend relies on a handful of global Tailwind
+ * apply-style shortcuts (.panel, .input, .btn-primary, .btn-secondary,
+ * .btn-ghost) that don't exist in win369's globals.css. Rather than
+ * rewriting every className in 3000+ lines of ported markup, we scope
+ * those shortcuts under .sb-theme so they only apply inside the ported
+ * sportbot tab tree and can't clash with win369's dark brand palette.
+ *
+ * If you add a new ported upstream utility here, match the sportbot
+ * original exactly — that way the ported components behave identically
+ * to their upstream counterparts.
+ */
+
+.sb-theme .panel {
+  border-radius: 1rem;
+  border: 1px solid rgb(226 232 240); /* slate-200 */
+  background-color: rgb(255 255 255 / 0.75);
+  box-shadow: 0 24px 60px -38px rgba(15, 23, 42, 0.15);
+}
+
+.sb-theme .input {
+  display: block;
+  height: 2.5rem;
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid rgb(226 232 240); /* slate-200 */
+  background-color: rgb(255 255 255 / 0.92);
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  font-size: 0.875rem;
+  color: rgb(30 41 59); /* slate-800 */
+  outline: none;
+  transition:
+    border-color 120ms,
+    box-shadow 120ms;
+}
+.sb-theme .input::placeholder {
+  color: rgb(148 163 184); /* slate-400 */
+}
+.sb-theme .input:focus {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px rgb(148 163 184 / 0.6); /* slate-300 ring */
+}
+.sb-theme .input:disabled {
+  background-color: rgb(248 250 252); /* slate-50 */
+  color: rgb(148 163 184);
+}
+
+.sb-theme .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  border-radius: 0.75rem;
+  background-color: rgb(30 41 59); /* slate-800 */
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 120ms;
+}
+.sb-theme .btn-primary:hover:not(:disabled) {
+  background-color: rgb(15 23 42); /* slate-900 */
+}
+.sb-theme .btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sb-theme .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgb(226 232 240); /* slate-200 */
+  background-color: white;
+  color: rgb(51 65 85); /* slate-700 */
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 120ms, border-color 120ms;
+}
+.sb-theme .btn-secondary:hover:not(:disabled) {
+  background-color: rgb(248 250 252); /* slate-50 */
+  border-color: rgb(203 213 225); /* slate-300 */
+}
+.sb-theme .btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sb-theme .btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  color: rgb(71 85 105); /* slate-600 */
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background-color 120ms, color 120ms;
+}
+.sb-theme .btn-ghost:hover:not(:disabled) {
+  background-color: rgb(241 245 249); /* slate-100 */
+  color: rgb(15 23 42); /* slate-900 */
+}
+.sb-theme .btn-ghost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
