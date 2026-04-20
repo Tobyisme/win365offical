@@ -1,48 +1,62 @@
 "use client";
 
-// Placeholder page for /agent/services/{code}/{tab}. The real UI for each
-// service's admin tabs is ported in Phase-3 from the upstream sportbot /
-// bailine dashboards; this stub exists now so the AgentShell sidebar can
-// navigate to a real, routable URL in Phase-2.
-//
-// Client component because:
-//  - params in Next.js 16 is a Promise (see
-//    node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/dynamic-routes.md),
-//    and the useAgentAuth / AgentShell client boundary means the rest of the
-//    agent tree is already client-side. Rendering this as a server component
-//    would require awaiting params and adding a new server boundary for no
-//    gain — once Phase-3 adds real data fetching, most of it will call
-//    apiFetch from the client anyway.
+// Dispatcher for /agent/services/{code}/{tab}. Each known (code, tab) pair
+// maps to a component under app/(agent)/agent/services/_tabs/{code}/{slug}.tsx
+// which is ported from the upstream service's admin dashboard but talks to
+// the win369 admin-proxy (/api/agent/services/{code}/*) instead of the
+// upstream API directly. Unknown pairs fall through to a placeholder so an
+// accidental typo in the sidebar doesn't 404.
 
 import { use } from "react";
+import type { ComponentType } from "react";
+
+import SportbotCodes from "../../_tabs/sportbot/codes";
+import SportbotSubscriptions from "../../_tabs/sportbot/subscriptions";
+import SportbotRecommendations from "../../_tabs/sportbot/recommendations";
+import SportbotLottery539 from "../../_tabs/sportbot/lottery539";
+import BailineDashboard from "../../_tabs/bailine/dashboard";
+import BailineOverview from "../../_tabs/bailine/overview";
+import BailineAnalysis from "../../_tabs/bailine/analysis";
+import BailineStats from "../../_tabs/bailine/stats";
 
 type Params = { code: string; tab: string };
 
-export default function ServiceAdminPlaceholderPage({
+const TABS: Record<string, Record<string, ComponentType>> = {
+  sportbot: {
+    codes: SportbotCodes,
+    subscriptions: SportbotSubscriptions,
+    recommendations: SportbotRecommendations,
+    lottery539: SportbotLottery539,
+  },
+  bailine: {
+    dashboard: BailineDashboard,
+    overview: BailineOverview,
+    analysis: BailineAnalysis,
+    stats: BailineStats,
+  },
+};
+
+export default function ServiceAdminTabPage({
   params,
 }: {
   params: Promise<Params>;
 }) {
-  // React's `use` hook unwraps the Promise in a client component. Matches the
-  // Next.js 16 guidance for dynamic segments in client pages.
   const { code, tab } = use(params);
-
-  return (
-    <div className="rounded-lg border border-dashed border-zinc-300 bg-white p-8">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-        Phase 3 placeholder
+  const Comp = TABS[code]?.[tab];
+  if (!Comp) {
+    return (
+      <div className="rounded-lg border border-dashed border-zinc-300 bg-white p-8">
+        <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+          尚未支援
+        </div>
+        <h1 className="mt-2 text-xl font-semibold text-zinc-900">
+          {code} / {tab}
+        </h1>
+        <p className="mt-3 max-w-prose text-sm text-zinc-600">
+          這個 tab 尚未在 win369 代理後台實作。
+        </p>
       </div>
-      <h1 className="mt-2 text-xl font-semibold text-zinc-900">
-        {code} / {tab}
-      </h1>
-      <p className="mt-3 max-w-prose text-sm leading-relaxed text-zinc-600">
-        TODO: {code}.{tab} will be ported from upstream.
-      </p>
-      <p className="mt-1 max-w-prose text-xs text-zinc-500">
-        This page is wired to the admin-proxy namespace but does not yet fetch
-        anything from{" "}
-        <code>{`/api/agent/services/${code}/*`}</code>.
-      </p>
-    </div>
-  );
+    );
+  }
+  return <Comp />;
 }
