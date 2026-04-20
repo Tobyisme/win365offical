@@ -58,15 +58,18 @@ RETURNING *;
 -- name: UpdateService :one
 UPDATE services
 SET
-    name         = COALESCE(sqlc.narg('name'), name),
-    description  = COALESCE(sqlc.narg('description'), description),
-    service_type = COALESCE(sqlc.narg('service_type')::service_type, service_type),
-    sso_mode     = COALESCE(sqlc.narg('sso_mode')::sso_mode, sso_mode),
-    launch_url   = COALESCE(sqlc.narg('launch_url'), launch_url),
-    icon_url     = COALESCE(sqlc.narg('icon_url'), icon_url),
-    enabled      = COALESCE(sqlc.narg('enabled')::boolean, enabled),
-    sort_order   = COALESCE(sqlc.narg('sort_order')::int, sort_order),
-    maintenance  = COALESCE(sqlc.narg('maintenance')::boolean, maintenance)
+    name                   = COALESCE(sqlc.narg('name'), name),
+    description            = COALESCE(sqlc.narg('description'), description),
+    service_type           = COALESCE(sqlc.narg('service_type')::service_type, service_type),
+    sso_mode               = COALESCE(sqlc.narg('sso_mode')::sso_mode, sso_mode),
+    launch_url             = COALESCE(sqlc.narg('launch_url'), launch_url),
+    icon_url               = COALESCE(sqlc.narg('icon_url'), icon_url),
+    enabled                = COALESCE(sqlc.narg('enabled')::boolean, enabled),
+    sort_order             = COALESCE(sqlc.narg('sort_order')::int, sort_order),
+    maintenance            = COALESCE(sqlc.narg('maintenance')::boolean, maintenance),
+    has_agent_admin        = COALESCE(sqlc.narg('has_agent_admin')::boolean, has_agent_admin),
+    agent_admin_base_url   = COALESCE(sqlc.narg('agent_admin_base_url'), agent_admin_base_url),
+    agent_admin_auth_token = COALESCE(sqlc.narg('agent_admin_auth_token'), agent_admin_auth_token)
 WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;

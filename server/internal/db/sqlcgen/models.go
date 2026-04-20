@@ -239,21 +239,24 @@ type PlatformConfig struct {
 }
 
 type Service struct {
-	ID          uuid.UUID          `json:"id"`
-	Code        string             `json:"code"`
-	Name        string             `json:"name"`
-	Description pgtype.Text        `json:"description"`
-	ServiceType ServiceType        `json:"service_type"`
-	SsoMode     SsoMode            `json:"sso_mode"`
-	LaunchUrl   string             `json:"launch_url"`
-	IconUrl     pgtype.Text        `json:"icon_url"`
-	Enabled     bool               `json:"enabled"`
-	SortOrder   int32              `json:"sort_order"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	Maintenance bool               `json:"maintenance"`
-	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
-	SsoSecret   string             `json:"sso_secret"`
+	ID                  uuid.UUID          `json:"id"`
+	Code                string             `json:"code"`
+	Name                string             `json:"name"`
+	Description         pgtype.Text        `json:"description"`
+	ServiceType         ServiceType        `json:"service_type"`
+	SsoMode             SsoMode            `json:"sso_mode"`
+	LaunchUrl           string             `json:"launch_url"`
+	IconUrl             pgtype.Text        `json:"icon_url"`
+	Enabled             bool               `json:"enabled"`
+	SortOrder           int32              `json:"sort_order"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	Maintenance         bool               `json:"maintenance"`
+	DeletedAt           pgtype.Timestamptz `json:"deleted_at"`
+	SsoSecret           string             `json:"sso_secret"`
+	HasAgentAdmin       bool               `json:"has_agent_admin"`
+	AgentAdminBaseUrl   pgtype.Text        `json:"agent_admin_base_url"`
+	AgentAdminAuthToken pgtype.Text        `json:"agent_admin_auth_token"`
 }
 
 type ServiceAccessLog struct {
@@ -267,6 +270,17 @@ type ServiceAccessLog struct {
 	Success     bool               `json:"success"`
 	ErrorCode   pgtype.Text        `json:"error_code"`
 	ErrorMsg    pgtype.Text        `json:"error_msg"`
+}
+
+type ServiceAgentAdminGrant struct {
+	ID          uuid.UUID          `json:"id"`
+	AgentLineID uuid.UUID          `json:"agent_line_id"`
+	ServiceID   uuid.UUID          `json:"service_id"`
+	GrantedBy   *uuid.UUID         `json:"granted_by"`
+	GrantedAt   pgtype.Timestamptz `json:"granted_at"`
+	Notes       pgtype.Text        `json:"notes"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
 type User struct {

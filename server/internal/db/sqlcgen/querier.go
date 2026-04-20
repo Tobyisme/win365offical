@@ -42,6 +42,7 @@ type Querier interface {
 	// HardDeleteUser so the RESTRICT FK on service_access_log.user_id does not
 	// block the user row delete.
 	DeleteServiceAccessLogsByUser(ctx context.Context, userID uuid.UUID) error
+	DeleteServiceAdminGrant(ctx context.Context, arg DeleteServiceAdminGrantParams) error
 	DeleteStaleAdminRefreshTokens(ctx context.Context, adminID uuid.UUID) error
 	// Housekeeping: drop revoked or fully-expired refresh rows older than 7 days
 	// for the given user. Called lazily from the refresh handler after a
@@ -85,6 +86,10 @@ type Querier interface {
 	// tokens) MUST be stripped by the caller BEFORE JSON-encoding before/after.
 	InsertAdminActionAudit(ctx context.Context, arg InsertAdminActionAuditParams) (InsertAdminActionAuditRow, error)
 	InsertServiceAccessLog(ctx context.Context, arg InsertServiceAccessLogParams) (ServiceAccessLog, error)
+	// Gate used by the proxy middleware. Returns true iff the (line, service) pair
+	// has a live grant AND the line itself is still enabled AND the service is
+	// still admin-capable + not soft-deleted + enabled.
+	IsServiceAdminGrantedToAgentLine(ctx context.Context, arg IsServiceAdminGrantedToAgentLineParams) (bool, error)
 	// Returns true only when the (agent_line, service) pair is explicitly granted
 	// AND the owning agent line itself is still enabled. Joining agent_lines here
 	// closes a revocation gap: a platform-disabled agent line would previously
@@ -117,6 +122,15 @@ type Querier interface {
 	// so the callers render denormalized rows without N+1. Cursor is the tuple
 	// (launched_at DESC, id DESC); callers pass the previous page's last row.
 	ListServiceAccessLogs(ctx context.Context, arg ListServiceAccessLogsParams) ([]ListServiceAccessLogsRow, error)
+	// Services a given agent line can administer. Agent's /me/services calls this.
+	// Joins services so frontend knows service code/name/icon for sidebar rendering.
+	// Filters soft-deleted services, keeps disabled ones (grant stays visible so
+	// super admin decisions aren't invisible; frontend/proxy can disable access
+	// separately if enabled=false).
+	ListServiceAdminGrantsByAgentLine(ctx context.Context, agentLineID uuid.UUID) ([]ListServiceAdminGrantsByAgentLineRow, error)
+	// All agent lines that have admin-grant for a given service. Super-admin uses
+	// this to show "who can administer this service".
+	ListServiceAdminGrantsByService(ctx context.Context, serviceID uuid.UUID) ([]ListServiceAdminGrantsByServiceRow, error)
 	ListServices(ctx context.Context, enabled pgtype.Bool) ([]Service, error)
 	ListUserServiceAccess(ctx context.Context, userID uuid.UUID) ([]ListUserServiceAccessRow, error)
 	ListUsersByAgentLine(ctx context.Context, arg ListUsersByAgentLineParams) ([]User, error)
@@ -169,6 +183,7 @@ type Querier interface {
 	UpdateService(ctx context.Context, arg UpdateServiceParams) (Service, error)
 	UpsertAgentLineService(ctx context.Context, arg UpsertAgentLineServiceParams) (AgentLineService, error)
 	UpsertLineUser(ctx context.Context, arg UpsertLineUserParams) (User, error)
+	UpsertServiceAdminGrant(ctx context.Context, arg UpsertServiceAdminGrantParams) (ServiceAgentAdminGrant, error)
 	UpsertUserServiceAccess(ctx context.Context, arg UpsertUserServiceAccessParams) (UserServiceAccess, error)
 }
 

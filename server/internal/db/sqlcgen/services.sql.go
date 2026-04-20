@@ -31,7 +31,7 @@ INSERT INTO services (
     COALESCE($10::int, 0),
     COALESCE($11::boolean, false)
 )
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
 `
 
 type CreateServiceParams struct {
@@ -79,6 +79,9 @@ func (q *Queries) CreateService(ctx context.Context, arg CreateServiceParams) (S
 		&i.Maintenance,
 		&i.DeletedAt,
 		&i.SsoSecret,
+		&i.HasAgentAdmin,
+		&i.AgentAdminBaseUrl,
+		&i.AgentAdminAuthToken,
 	)
 	return i, err
 }
@@ -96,7 +99,7 @@ func (q *Queries) DisableService(ctx context.Context, id uuid.UUID) error {
 }
 
 const getServiceByCode = `-- name: GetServiceByCode :one
-SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret
+SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
 FROM services
 WHERE code = $1
   AND deleted_at IS NULL
@@ -122,12 +125,15 @@ func (q *Queries) GetServiceByCode(ctx context.Context, code string) (Service, e
 		&i.Maintenance,
 		&i.DeletedAt,
 		&i.SsoSecret,
+		&i.HasAgentAdmin,
+		&i.AgentAdminBaseUrl,
+		&i.AgentAdminAuthToken,
 	)
 	return i, err
 }
 
 const getServiceByID = `-- name: GetServiceByID :one
-SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret
+SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
 FROM services
 WHERE id = $1
   AND deleted_at IS NULL
@@ -153,12 +159,15 @@ func (q *Queries) GetServiceByID(ctx context.Context, id uuid.UUID) (Service, er
 		&i.Maintenance,
 		&i.DeletedAt,
 		&i.SsoSecret,
+		&i.HasAgentAdmin,
+		&i.AgentAdminBaseUrl,
+		&i.AgentAdminAuthToken,
 	)
 	return i, err
 }
 
 const listServices = `-- name: ListServices :many
-SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret
+SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
 FROM services
 WHERE deleted_at IS NULL
   AND ($1::boolean IS NULL
@@ -191,6 +200,9 @@ func (q *Queries) ListServices(ctx context.Context, enabled pgtype.Bool) ([]Serv
 			&i.Maintenance,
 			&i.DeletedAt,
 			&i.SsoSecret,
+			&i.HasAgentAdmin,
+			&i.AgentAdminBaseUrl,
+			&i.AgentAdminAuthToken,
 		); err != nil {
 			return nil, err
 		}
@@ -207,7 +219,7 @@ UPDATE services
 SET sso_secret = encode(gen_random_bytes(32), 'hex')
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
 `
 
 func (q *Queries) RegenerateServiceSSOSecret(ctx context.Context, id uuid.UUID) (Service, error) {
@@ -229,6 +241,9 @@ func (q *Queries) RegenerateServiceSSOSecret(ctx context.Context, id uuid.UUID) 
 		&i.Maintenance,
 		&i.DeletedAt,
 		&i.SsoSecret,
+		&i.HasAgentAdmin,
+		&i.AgentAdminBaseUrl,
+		&i.AgentAdminAuthToken,
 	)
 	return i, err
 }
@@ -238,7 +253,7 @@ UPDATE services
 SET sso_secret = $2
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
 `
 
 type SetServiceSSOSecretParams struct {
@@ -265,6 +280,9 @@ func (q *Queries) SetServiceSSOSecret(ctx context.Context, arg SetServiceSSOSecr
 		&i.Maintenance,
 		&i.DeletedAt,
 		&i.SsoSecret,
+		&i.HasAgentAdmin,
+		&i.AgentAdminBaseUrl,
+		&i.AgentAdminAuthToken,
 	)
 	return i, err
 }
@@ -283,31 +301,37 @@ func (q *Queries) SoftDeleteService(ctx context.Context, id uuid.UUID) error {
 const updateService = `-- name: UpdateService :one
 UPDATE services
 SET
-    name         = COALESCE($2, name),
-    description  = COALESCE($3, description),
-    service_type = COALESCE($4::service_type, service_type),
-    sso_mode     = COALESCE($5::sso_mode, sso_mode),
-    launch_url   = COALESCE($6, launch_url),
-    icon_url     = COALESCE($7, icon_url),
-    enabled      = COALESCE($8::boolean, enabled),
-    sort_order   = COALESCE($9::int, sort_order),
-    maintenance  = COALESCE($10::boolean, maintenance)
+    name                   = COALESCE($2, name),
+    description            = COALESCE($3, description),
+    service_type           = COALESCE($4::service_type, service_type),
+    sso_mode               = COALESCE($5::sso_mode, sso_mode),
+    launch_url             = COALESCE($6, launch_url),
+    icon_url               = COALESCE($7, icon_url),
+    enabled                = COALESCE($8::boolean, enabled),
+    sort_order             = COALESCE($9::int, sort_order),
+    maintenance            = COALESCE($10::boolean, maintenance),
+    has_agent_admin        = COALESCE($11::boolean, has_agent_admin),
+    agent_admin_base_url   = COALESCE($12, agent_admin_base_url),
+    agent_admin_auth_token = COALESCE($13, agent_admin_auth_token)
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
 `
 
 type UpdateServiceParams struct {
-	ID          uuid.UUID       `json:"id"`
-	Name        pgtype.Text     `json:"name"`
-	Description pgtype.Text     `json:"description"`
-	ServiceType NullServiceType `json:"service_type"`
-	SsoMode     NullSsoMode     `json:"sso_mode"`
-	LaunchUrl   pgtype.Text     `json:"launch_url"`
-	IconUrl     pgtype.Text     `json:"icon_url"`
-	Enabled     pgtype.Bool     `json:"enabled"`
-	SortOrder   pgtype.Int4     `json:"sort_order"`
-	Maintenance pgtype.Bool     `json:"maintenance"`
+	ID                  uuid.UUID       `json:"id"`
+	Name                pgtype.Text     `json:"name"`
+	Description         pgtype.Text     `json:"description"`
+	ServiceType         NullServiceType `json:"service_type"`
+	SsoMode             NullSsoMode     `json:"sso_mode"`
+	LaunchUrl           pgtype.Text     `json:"launch_url"`
+	IconUrl             pgtype.Text     `json:"icon_url"`
+	Enabled             pgtype.Bool     `json:"enabled"`
+	SortOrder           pgtype.Int4     `json:"sort_order"`
+	Maintenance         pgtype.Bool     `json:"maintenance"`
+	HasAgentAdmin       pgtype.Bool     `json:"has_agent_admin"`
+	AgentAdminBaseUrl   pgtype.Text     `json:"agent_admin_base_url"`
+	AgentAdminAuthToken pgtype.Text     `json:"agent_admin_auth_token"`
 }
 
 func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (Service, error) {
@@ -322,6 +346,9 @@ func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (S
 		arg.Enabled,
 		arg.SortOrder,
 		arg.Maintenance,
+		arg.HasAgentAdmin,
+		arg.AgentAdminBaseUrl,
+		arg.AgentAdminAuthToken,
 	)
 	var i Service
 	err := row.Scan(
@@ -340,6 +367,9 @@ func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (S
 		&i.Maintenance,
 		&i.DeletedAt,
 		&i.SsoSecret,
+		&i.HasAgentAdmin,
+		&i.AgentAdminBaseUrl,
+		&i.AgentAdminAuthToken,
 	)
 	return i, err
 }

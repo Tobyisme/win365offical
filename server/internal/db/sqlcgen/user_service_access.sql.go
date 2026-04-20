@@ -79,7 +79,7 @@ func (q *Queries) IsServiceEnabledForUser(ctx context.Context, arg IsServiceEnab
 const listUserServiceAccess = `-- name: ListUserServiceAccess :many
 SELECT
     user_service_access.id, user_service_access.user_id, user_service_access.service_id, user_service_access.enabled, user_service_access.granted_by, user_service_access.granted_at, user_service_access.expires_at, user_service_access.notes, user_service_access.created_at, user_service_access.updated_at,
-    services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret
+    services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret, services.has_agent_admin, services.agent_admin_base_url, services.agent_admin_auth_token
 FROM user_service_access
 JOIN services ON services.id = user_service_access.service_id
 WHERE user_service_access.user_id = $1
@@ -126,6 +126,9 @@ func (q *Queries) ListUserServiceAccess(ctx context.Context, userID uuid.UUID) (
 			&i.Service.Maintenance,
 			&i.Service.DeletedAt,
 			&i.Service.SsoSecret,
+			&i.Service.HasAgentAdmin,
+			&i.Service.AgentAdminBaseUrl,
+			&i.Service.AgentAdminAuthToken,
 		); err != nil {
 			return nil, err
 		}
