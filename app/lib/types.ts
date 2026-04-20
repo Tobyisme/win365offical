@@ -200,6 +200,19 @@ export type Banner = {
   updated_at: string;
 };
 
+// AgentAdminServiceSummary is returned by GET /api/agent/me/services — the
+// narrow projection of a service the logged-in agent admin can administer via
+// the upstream admin-proxy. Secrets (agent_admin_base_url / auth_token) are
+// stripped server-side; the frontend only needs enough metadata to render a
+// sidebar entry.
+export type AgentAdminServiceSummary = {
+  id: string;
+  code: string;
+  name: string;
+  icon_url: string;
+  sort_order: number;
+};
+
 export type ApiErrorBody = {
   error: {
     code: string;

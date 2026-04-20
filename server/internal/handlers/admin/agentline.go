@@ -312,6 +312,83 @@ func (h *AgentLineHandler) ListAgentLineServices(w http.ResponseWriter, r *http.
 	httpx.JSON(w, r, http.StatusOK, map[string]interface{}{"data": toAgentServiceViews(rows)})
 }
 
+// adminProxyServiceView is the narrow projection returned to the agent admin
+// UI for services the caller's agent line can administer via the upstream
+// proxy. Only fields needed to render the sidebar entry (icon + label +
+// ordering) are included. Critically:
+//
+//   - agent_admin_base_url and agent_admin_auth_token are NEVER exposed — both
+//     are server-side secrets used only by the proxy middleware to forward
+//     admin calls. Leaking them would let the browser bypass the proxy.
+//   - sso_secret is also omitted (same reasoning as agentServiceView).
+//
+// Keep this DTO tight: the frontend should not grow a dependency on fields it
+// doesn't strictly need, so the blast radius of future schema changes stays
+// small.
+type adminProxyServiceView struct {
+	ID        uuid.UUID `json:"id"`
+	Code      string    `json:"code"`
+	Name      string    `json:"name"`
+	IconURL   string    `json:"icon_url"`
+	SortOrder int32     `json:"sort_order"`
+}
+
+// ListMyAdminServices GET /api/agent/me/services
+//
+// Returns the services the logged-in agent admin can administer via the
+// upstream admin-proxy. Derived from service_agent_admin_grants joined to
+// services where has_agent_admin=true AND deleted_at IS NULL (see
+// ListServiceAdminGrantsByAgentLine). Used by AgentShell to render the
+// "管理服務" sidebar section.
+//
+// Scope: auth.RequireAdmin("agent_line") is already on the route; the handler
+// still calls resolveAgentLineScope to double-check the admin token's bound
+// agent line matches the subdomain-resolved one (defence in depth — any
+// future middleware regression fails closed here instead of leaking grants
+// across tenants).
+//
+// The response intentionally strips agent_admin_base_url / auth_token; the
+// frontend must route admin traffic through /api/agent/services/:code/* so
+// the Go backend can inject those secrets.
+func (h *AgentLineHandler) ListMyAdminServices(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	_, agentLineID, err := resolveAgentLineScope(ctx)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	rows, err := h.q().ListServiceAdminGrantsByAgentLine(ctx, agentLineID)
+	if err != nil {
+		slog.ErrorContext(ctx, "list admin-proxy services failed", slog.Any("err", err))
+		httpx.Error(w, r, httpx.ErrInternal("list services"))
+		return
+	}
+
+	out := make([]adminProxyServiceView, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, adminProxyServiceView{
+			ID:        row.Service.ID,
+			Code:      row.Service.Code,
+			Name:      row.Service.Name,
+			IconURL:   pgTextToString(row.Service.IconUrl),
+			SortOrder: row.Service.SortOrder,
+		})
+	}
+	httpx.JSON(w, r, http.StatusOK, map[string]interface{}{"services": out})
+}
+
+// pgTextToString returns the text value or an empty string when NULL. Avoids
+// leaking `{"icon_url":null}` which the frontend would then have to
+// special-case — all other *_url fields on the agent surface are always
+// strings.
+func pgTextToString(t pgtype.Text) string {
+	if !t.Valid {
+		return ""
+	}
+	return t.String
+}
+
 // ---- User entitlements ------------------------------------------------------
 
 // ListUserEntitlements GET /api/v1/admin/users/{id}/services

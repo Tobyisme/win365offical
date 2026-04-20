@@ -53,6 +53,20 @@ func NewRouter() http.Handler {
 	// LINE webhook (no auth — LINE signs requests instead)
 	r.Post("/webhooks/line", webhookH.Handle)
 
+	// /api/agent/* — admin-proxy namespace for the agent-line back-office.
+	// Deliberately outside /api/v1 so the migration notes (and the upstream
+	// proxy routes another agent is adding under /api/agent/services/:code/*)
+	// share a stable prefix. Same CSRF + agent-line scope guards as the
+	// /api/v1/admin/* agent-line block below.
+	r.Route("/api/agent", func(r chi.Router) {
+		r.Use(httpx.EnforceOrigin)
+		r.Use(auth.RequireAdmin(string(agentline.ScopeAgentLine)))
+		// GET /api/agent/me/services — sidebar feed listing services the
+		// logged-in agent admin can administer via the proxy. Secrets
+		// (agent_admin_base_url / auth_token) are stripped server-side.
+		r.Get("/me/services", agentLineH.ListMyAdminServices)
+	})
+
 	// Per-IP rate limiters for credential-handling endpoints. 5 req/sec with
 	// a burst of 10 is generous for a real user but quickly trips scripted
 	// brute-force or enumeration. Separate instances so the auth and

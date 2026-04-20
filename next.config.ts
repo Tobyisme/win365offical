@@ -19,6 +19,13 @@ const nextConfig: NextConfig = {
         destination: `${API_UPSTREAM}/api/v1/:path*`,
       },
       {
+        // Admin-proxy namespace. The Go backend handles /api/agent/me/* for
+        // sidebar metadata and (in a sibling branch) /api/agent/services/:code/*
+        // as a reverse proxy to each service's upstream admin surface.
+        source: "/api/agent/:path*",
+        destination: `${API_UPSTREAM}/api/agent/:path*`,
+      },
+      {
         // LINE Messaging API webhook — LINE signs requests so this is a
         // public unauthenticated endpoint handled by the Go backend.
         source: "/webhooks/:path*",
