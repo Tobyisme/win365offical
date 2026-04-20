@@ -168,6 +168,11 @@ func NewRouter() http.Handler {
 			r.Delete("/{id}", platformH.DeleteService)
 			r.Post("/{id}/disable", platformH.DisableService)
 			r.Post("/{id}/regenerate-sso-secret", platformH.RegenerateServiceSSOSecret)
+			// Admin-proxy grants: who (which agent line) can administer this
+			// service via the win369 proxy.
+			r.Get("/{id}/admin-grants", platformH.ListServiceAdminGrants)
+			r.Post("/{id}/admin-grants", platformH.CreateServiceAdminGrant)
+			r.Delete("/{id}/admin-grants/{agent_line_id}", platformH.DeleteServiceAdminGrant)
 		})
 		r.Route("/admin/banners", func(r chi.Router) {
 			r.Use(auth.RequireAdmin(string(agentline.ScopePlatform)))

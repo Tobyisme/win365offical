@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/app/lib/api";
-import type { CursorList, Service, ServiceType, SSOMode } from "@/app/lib/types";
+import type {
+  AgentLine,
+  CursorList,
+  Service,
+  ServiceAdminGrantView,
+  ServiceType,
+  SSOMode,
+} from "@/app/lib/types";
 import { isSafeExternalURL } from "@/app/lib/url-safety";
 import { usePlatformAuth } from "../../components/AuthContext";
 
@@ -46,6 +53,7 @@ export default function ServicesPage() {
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Service | null>(null);
+  const [managingGrants, setManagingGrants] = useState<Service | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   // After a successful create, if the new service uses a JWT-signing SSO mode
   // we pop this modal so the operator can copy the freshly-minted secret and
@@ -245,6 +253,29 @@ export default function ServicesPage() {
                 </div>
               )}
 
+              {svc.has_agent_admin && (
+                <div className="mx-4 mt-3 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-2 sm:mx-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-indigo-900">
+                        代理後台
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[11px] text-indigo-700">
+                        {svc.agent_admin_base_url ?? "—"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setManagingGrants(svc)}
+                      disabled={busyId === svc.id}
+                      className="shrink-0 inline-flex items-center h-7 px-2.5 rounded-md bg-white border border-indigo-300 text-xs font-medium text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-50"
+                    >
+                      管理授權
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="mt-6 flex flex-col gap-2 border-t border-zinc-200 px-4 py-3 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <span>排序 · {svc.sort_order}</span>
                 <div className="flex flex-wrap gap-1">
@@ -312,6 +343,12 @@ export default function ServicesPage() {
         <SSOSecretHandoffModal
           service={secretHandoff}
           onClose={() => setSecretHandoff(null)}
+        />
+      )}
+      {managingGrants && (
+        <ServiceAdminGrantsModal
+          service={managingGrants}
+          onClose={() => setManagingGrants(null)}
         />
       )}
     </div>
@@ -569,6 +606,15 @@ type ServiceFormState = {
   enabled: boolean;
   maintenance: boolean;
   sort_order: string;
+  // Admin-proxy (optional). When has_agent_admin is on, agent_admin_base_url
+  // is required. agent_admin_auth_token is NEVER round-tripped from GET —
+  // the backend only exposes a "set / not set" indicator. We treat an empty
+  // token-input as "no change" on PATCH so an operator editing other fields
+  // doesn't accidentally clear the stored token.
+  has_agent_admin: boolean;
+  agent_admin_base_url: string;
+  agent_admin_auth_token: string;
+  agent_admin_auth_token_set: boolean;
 };
 
 function CreateServiceModal({
@@ -590,6 +636,10 @@ function CreateServiceModal({
     enabled: true,
     maintenance: false,
     sort_order: "0",
+    has_agent_admin: false,
+    agent_admin_base_url: "",
+    agent_admin_auth_token: "",
+    agent_admin_auth_token_set: false,
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -613,6 +663,16 @@ function CreateServiceModal({
       setError("圖示 URL 必須是 http(s) 開頭的有效網址");
       return;
     }
+    if (form.has_agent_admin) {
+      if (!form.agent_admin_base_url.trim()) {
+        setError("啟用代理後台時，base URL 為必填");
+        return;
+      }
+      if (!isSafeExternalURL(form.agent_admin_base_url.trim())) {
+        setError("代理後台 base URL 必須是 http(s) 開頭的有效網址");
+        return;
+      }
+    }
     const sortOrderNum = Number.parseInt(form.sort_order, 10);
     if (!Number.isFinite(sortOrderNum)) {
       setError("排序必須為整數");
@@ -621,21 +681,45 @@ function CreateServiceModal({
     setSubmitting(true);
     setError(null);
     try {
+      type CreateBody = {
+        code: string;
+        name: string;
+        description?: string;
+        service_type: ServiceType;
+        sso_mode: SSOMode;
+        launch_url: string;
+        icon_url?: string;
+        enabled: boolean;
+        maintenance: boolean;
+        sort_order: number;
+        has_agent_admin?: boolean;
+        agent_admin_base_url?: string;
+        agent_admin_auth_token?: string;
+      };
+      const body: CreateBody = {
+        code: form.code.trim(),
+        name: form.name.trim(),
+        description: form.description.trim() || undefined,
+        service_type: form.service_type,
+        sso_mode: form.sso_mode,
+        launch_url: form.launch_url.trim(),
+        icon_url: form.icon_url.trim() || undefined,
+        enabled: form.enabled,
+        maintenance: form.maintenance,
+        sort_order: sortOrderNum,
+      };
+      if (form.has_agent_admin) {
+        body.has_agent_admin = true;
+        body.agent_admin_base_url = form.agent_admin_base_url.trim();
+        // Empty string is legitimate ("upstream doesn't require auth"). Only
+        // omit the field when the operator left it blank AND also didn't opt
+        // into the admin-proxy; since we're inside this branch, always send.
+        body.agent_admin_auth_token = form.agent_admin_auth_token;
+      }
       const created = await apiFetch<Service>("/api/v1/admin/services", {
         method: "POST",
         token,
-        body: {
-          code: form.code.trim(),
-          name: form.name.trim(),
-          description: form.description.trim() || undefined,
-          service_type: form.service_type,
-          sso_mode: form.sso_mode,
-          launch_url: form.launch_url.trim(),
-          icon_url: form.icon_url.trim() || undefined,
-          enabled: form.enabled,
-          maintenance: form.maintenance,
-          sort_order: sortOrderNum,
-        },
+        body,
       });
       onCreated(created);
     } catch (err) {
@@ -686,6 +770,12 @@ function EditServiceModal({
     enabled: service.enabled,
     maintenance: service.maintenance,
     sort_order: String(service.sort_order),
+    has_agent_admin: service.has_agent_admin,
+    agent_admin_base_url: service.agent_admin_base_url ?? "",
+    // Never populated from the server — it's a secret. Operator must re-enter
+    // if they want to change it.
+    agent_admin_auth_token: "",
+    agent_admin_auth_token_set: service.agent_admin_auth_token_set,
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -706,6 +796,16 @@ function EditServiceModal({
       setError("圖示 URL 必須是 http(s) 開頭的有效網址");
       return;
     }
+    if (form.has_agent_admin) {
+      if (!form.agent_admin_base_url.trim()) {
+        setError("啟用代理後台時，base URL 為必填");
+        return;
+      }
+      if (!isSafeExternalURL(form.agent_admin_base_url.trim())) {
+        setError("代理後台 base URL 必須是 http(s) 開頭的有效網址");
+        return;
+      }
+    }
     const sortOrderNum = Number.parseInt(form.sort_order, 10);
     if (!Number.isFinite(sortOrderNum)) {
       setError("排序必須為整數");
@@ -714,20 +814,52 @@ function EditServiceModal({
     setSubmitting(true);
     setError(null);
     try {
+      type PatchBody = {
+        name: string;
+        description: string | null;
+        service_type: ServiceType;
+        sso_mode: SSOMode;
+        launch_url: string;
+        icon_url: string | null;
+        enabled: boolean;
+        maintenance: boolean;
+        sort_order: number;
+        has_agent_admin?: boolean;
+        agent_admin_base_url?: string;
+        agent_admin_auth_token?: string;
+      };
+      const body: PatchBody = {
+        name: form.name.trim(),
+        description: form.description.trim() || null,
+        service_type: form.service_type,
+        sso_mode: form.sso_mode,
+        launch_url: form.launch_url.trim(),
+        icon_url: form.icon_url.trim() || null,
+        enabled: form.enabled,
+        maintenance: form.maintenance,
+        sort_order: sortOrderNum,
+      };
+      // Only send the proxy fields when the toggle changed or has_agent_admin
+      // is on. Sending has_agent_admin=false unnecessarily still works, but
+      // restricting the diff keeps audit rows cleaner.
+      if (form.has_agent_admin !== service.has_agent_admin) {
+        body.has_agent_admin = form.has_agent_admin;
+      }
+      if (form.has_agent_admin) {
+        // Base URL is always sent when the toggle is on — safer than comparing
+        // strings, since the operator may have trimmed whitespace.
+        body.agent_admin_base_url = form.agent_admin_base_url.trim();
+        // Only send the token if the operator actually typed something.
+        // Leaving it blank preserves the existing stored value (backend uses
+        // COALESCE(nullable, existing)).
+        if (form.agent_admin_auth_token !== "") {
+          body.agent_admin_auth_token = form.agent_admin_auth_token;
+        }
+      }
       await apiFetch<Service>(`/api/v1/admin/services/${service.id}`, {
         method: "PATCH",
         token,
-        body: {
-          name: form.name.trim(),
-          description: form.description.trim() || null,
-          service_type: form.service_type,
-          sso_mode: form.sso_mode,
-          launch_url: form.launch_url.trim(),
-          icon_url: form.icon_url.trim() || null,
-          enabled: form.enabled,
-          maintenance: form.maintenance,
-          sort_order: sortOrderNum,
-        },
+        body,
       });
       onSaved();
     } catch (err) {
@@ -1058,6 +1190,63 @@ function ServiceFormModal({
             </button>
           </label>
 
+          {/* Admin-proxy configuration. Checkbox acts as the gate — the base
+             URL + token inputs only appear when it's on, and the base URL is
+             required in that case (both client-side and server-side). */}
+          <div className="rounded-md border border-zinc-200 bg-white">
+            <label className="flex cursor-pointer items-start justify-between gap-3 px-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-zinc-900">有代理後台</span>
+                <span className="mt-0.5 block text-xs text-zinc-500">
+                  啟用後 super-admin 可把此服務授權給代理線的 admin 使用
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={form.has_agent_admin}
+                onChange={(e) => update("has_agent_admin", e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300 text-zinc-900 focus:ring-2 focus:ring-zinc-900"
+              />
+            </label>
+            {form.has_agent_admin && (
+              <div className="space-y-3 border-t border-zinc-200 px-3 py-3">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-zinc-700">
+                    代理後台 base URL *
+                  </span>
+                  <input
+                    type="url"
+                    value={form.agent_admin_base_url}
+                    onChange={(e) => update("agent_admin_base_url", e.target.value)}
+                    placeholder="https://sportbot-admin.example.com"
+                    className="h-9 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 flex items-center justify-between text-xs font-medium text-zinc-700">
+                    <span>ADMIN TOKEN</span>
+                    {form.agent_admin_auth_token_set && form.agent_admin_auth_token === "" && (
+                      <span className="text-[11px] font-normal text-zinc-500">
+                        (已設定 · 留空保留)
+                      </span>
+                    )}
+                  </span>
+                  <input
+                    type="password"
+                    value={form.agent_admin_auth_token}
+                    onChange={(e) => update("agent_admin_auth_token", e.target.value)}
+                    placeholder="留空表 upstream 無需認證"
+                    autoComplete="new-password"
+                    className="h-9 w-full rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent"
+                  />
+                  <p className="mt-1 text-[11px] text-zinc-500">
+                    用於 win369 代理呼叫 upstream admin API 的 Bearer token；不會回傳給前端
+                  </p>
+                </label>
+              </div>
+            )}
+          </div>
+
           {extraContent}
 
           {error && (
@@ -1084,6 +1273,280 @@ function ServiceFormModal({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+// ServiceAdminGrantsModal lists every agent_line that currently holds an
+// admin-proxy grant for this service, plus a picker to add a new one.
+// Deletion is per-row. We re-fetch after every mutation so optimistic UI
+// can't desync from a concurrent edit elsewhere.
+function ServiceAdminGrantsModal({
+  service,
+  onClose,
+}: {
+  service: Service;
+  onClose: () => void;
+}) {
+  const { token, isAuthed } = usePlatformAuth();
+  const [grants, setGrants] = useState<ServiceAdminGrantView[]>([]);
+  const [lines, setLines] = useState<AgentLine[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pendingLineId, setPendingLineId] = useState<string | null>(null);
+  const [pickerLineId, setPickerLineId] = useState<string>("");
+  const [pickerNotes, setPickerNotes] = useState<string>("");
+  const [granting, setGranting] = useState(false);
+
+  const fetchAll = useCallback(async () => {
+    if (!isAuthed) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [g, l] = await Promise.all([
+        apiFetch<{ data: ServiceAdminGrantView[] }>(
+          `/api/v1/admin/services/${service.id}/admin-grants`,
+          { token },
+        ),
+        apiFetch<CursorList<AgentLine>>(
+          "/api/v1/admin/agent-lines?limit=200",
+          { token },
+        ),
+      ]);
+      setGrants(g.data ?? []);
+      setLines(l.data ?? []);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "載入授權資料失敗");
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthed, token, service.id]);
+
+  useEffect(() => {
+    void fetchAll();
+  }, [fetchAll]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // Agent lines that aren't already granted — candidates for the add picker.
+  const grantedLineIds = useMemo(
+    () => new Set(grants.map((g) => g.agent_line_id)),
+    [grants],
+  );
+  const candidateLines = useMemo(
+    () => lines.filter((l) => !grantedLineIds.has(l.id)),
+    [lines, grantedLineIds],
+  );
+
+  const handleAdd = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!isAuthed || !pickerLineId) return;
+    setGranting(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/v1/admin/services/${service.id}/admin-grants`, {
+        method: "POST",
+        token,
+        body: {
+          agent_line_id: pickerLineId,
+          notes: pickerNotes.trim() || undefined,
+        },
+      });
+      setPickerLineId("");
+      setPickerNotes("");
+      await fetchAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "新增授權失敗");
+    } finally {
+      setGranting(false);
+    }
+  };
+
+  const handleRemove = async (grant: ServiceAdminGrantView) => {
+    if (!isAuthed) return;
+    if (
+      !confirm(
+        `確定要移除代理線「${grant.agent_line_code} · ${grant.agent_line_name}」的管理授權嗎？`,
+      )
+    ) {
+      return;
+    }
+    setPendingLineId(grant.agent_line_id);
+    setError(null);
+    try {
+      await apiFetch(
+        `/api/v1/admin/services/${service.id}/admin-grants/${grant.agent_line_id}`,
+        { method: "DELETE", token },
+      );
+      await fetchAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "移除授權失敗");
+    } finally {
+      setPendingLineId(null);
+    }
+  };
+
+  return (
+    <div role="dialog" aria-modal="true">
+      <div
+        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm animate-fade-in"
+        onClick={onClose}
+      />
+      <div className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg animate-scale-in flex flex-col">
+        <div className="flex items-start justify-between gap-2 border-b border-zinc-200 px-6 py-4">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-zinc-900">管理授權</h3>
+            <p className="mt-0.5 truncate text-xs text-zinc-500">
+              {service.name}
+              <span className="ml-2 font-mono text-[11px] text-zinc-400">
+                {service.code}
+              </span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-lg text-zinc-400 hover:text-zinc-700 transition-colors"
+            aria-label="關閉"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+          {error && (
+            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {error}
+            </div>
+          )}
+
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <h4 className="text-sm font-semibold text-zinc-900">已授權代理線</h4>
+              <span className="text-[11px] text-zinc-500">
+                共 {grants.length} 條
+              </span>
+            </div>
+            {loading ? (
+              <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-6 text-center text-xs text-zinc-500">
+                載入中...
+              </div>
+            ) : grants.length === 0 ? (
+              <div className="rounded-md border border-dashed border-zinc-300 bg-zinc-50 px-3 py-6 text-center text-xs text-zinc-500">
+                尚未授權任何代理線
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {grants.map((g) => {
+                  const isPending = pendingLineId === g.agent_line_id;
+                  return (
+                    <li
+                      key={g.id}
+                      className="flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-white px-3 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-5 items-center rounded-md bg-zinc-100 px-2 font-mono text-xs font-medium text-zinc-700">
+                            {g.agent_line_code}
+                          </span>
+                          <span className="truncate text-sm font-medium text-zinc-900">
+                            {g.agent_line_name}
+                          </span>
+                          {!g.agent_enabled && (
+                            <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-md bg-zinc-100 text-zinc-500 text-[11px] font-medium">
+                              代理停用
+                            </span>
+                          )}
+                        </div>
+                        {g.notes && (
+                          <div className="mt-1 truncate text-[11px] text-zinc-500">
+                            {g.notes}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemove(g)}
+                        disabled={isPending}
+                        className="shrink-0 inline-flex items-center h-8 px-3 rounded-md text-xs font-medium text-red-700 hover:bg-red-50 transition-colors disabled:opacity-50"
+                      >
+                        {isPending ? "處理中..." : "移除"}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section>
+            <h4 className="mb-2 text-sm font-semibold text-zinc-900">新增授權</h4>
+            {candidateLines.length === 0 ? (
+              <div className="rounded-md border border-dashed border-zinc-300 bg-zinc-50 px-3 py-4 text-center text-xs text-zinc-500">
+                所有代理線皆已授權
+              </div>
+            ) : (
+              <form onSubmit={handleAdd} className="space-y-3">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-zinc-700">
+                    代理線 *
+                  </span>
+                  <select
+                    value={pickerLineId}
+                    onChange={(e) => setPickerLineId(e.target.value)}
+                    required
+                    className="h-9 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent"
+                  >
+                    <option value="">請選擇</option>
+                    {candidateLines.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.code} · {l.name}
+                        {!l.enabled ? "（已停用）" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-zinc-700">
+                    備註（選填）
+                  </span>
+                  <input
+                    type="text"
+                    value={pickerNotes}
+                    onChange={(e) => setPickerNotes(e.target.value)}
+                    maxLength={1024}
+                    className="h-9 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent"
+                    placeholder="例：2026-Q2 授權"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={granting || !pickerLineId}
+                  className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                >
+                  {granting ? "處理中..." : "新增授權"}
+                </button>
+              </form>
+            )}
+          </section>
+        </div>
+
+        <div className="flex justify-end border-t border-zinc-200 px-6 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md border border-zinc-200 bg-white text-zinc-900 text-sm font-medium hover:bg-zinc-100 transition-colors"
+          >
+            關閉
+          </button>
+        </div>
       </div>
     </div>
   );
