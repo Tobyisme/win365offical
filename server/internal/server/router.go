@@ -12,6 +12,7 @@ import (
 	"win369/server/internal/auth"
 	"win369/server/internal/handlers"
 	adminh "win369/server/internal/handlers/admin"
+	agenth "win369/server/internal/handlers/agent"
 	"win369/server/internal/httpx"
 	"win369/server/internal/line"
 )
@@ -42,6 +43,7 @@ func NewRouter() http.Handler {
 	svcH := handlers.NewServicesHandler(app.Pool, app.JWT, []byte(app.Config.JWT.Secret))
 	platformH := adminh.NewPlatformHandler(app.Pool)
 	agentLineH := adminh.NewAgentLineHandler(app.Pool)
+	agentProxyH := agenth.NewServiceProxyHandler(nil) // nil → falls back to app.Queries
 	bannersH := handlers.NewBannersHandler(app.Pool)
 	adminBannersH := adminh.NewBannersHandler(app.Pool)
 	webhookH := line.NewWebhookHandler(app.Config.LINE.ChannelSecret)
@@ -231,6 +233,27 @@ func NewRouter() http.Handler {
 				r.Delete("/{id}/services/{serviceID}", agentLineH.RemoveUserEntitlement)
 			})
 		})
+	})
+
+	// Per-agent reverse proxy into external admin APIs (sportbot, bailine, ...).
+	// Mounted at /api/agent/... (not /api/v1) to keep the proxy surface
+	// architecturally separate from win369's own versioned API: upstream
+	// services own their own versioning and we do not want clients to conflate
+	// "proxied upstream v2 endpoint" with "win369 v1 change".
+	//
+	// Auth: agent_line-scope admin only. The gate inside the handler then
+	// double-checks the service row + per-line grant before forwarding.
+	//
+	// The WS route is registered BEFORE the catch-all REST route so chi
+	// matches the more specific /ws/* pattern first.
+	r.Route("/api/agent/services/{code}", func(r chi.Router) {
+		r.Use(httpx.EnforceOrigin)
+		r.Use(auth.RequireAdmin(string(agentline.ScopeAgentLine)))
+		// WebSocket upgrade path — bidirectional pipe to upstream.
+		r.HandleFunc("/ws/*", agentProxyH.ProxyWebSocket)
+		// Everything else under the :code prefix is a plain HTTP reverse
+		// proxy. Use HandleFunc so GET/POST/PATCH/PUT/DELETE all land here.
+		r.HandleFunc("/*", agentProxyH.ProxyHTTP)
 	})
 
 	return r
