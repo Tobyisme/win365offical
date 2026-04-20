@@ -6,6 +6,7 @@ import type {
   AgentLine,
   CursorList,
   Service,
+  ServiceAdminAuthScheme,
   ServiceAdminGrantView,
   ServiceType,
   SSOMode,
@@ -20,6 +21,13 @@ const SERVICE_TYPES: { value: ServiceType; label: string }[] = [
   { value: "prediction", label: "預測" },
   { value: "data", label: "資料" },
   { value: "other", label: "其他" },
+];
+
+// Upstream admin-token delivery scheme. bearer = standard Authorization header
+// (bailine); internal_token = custom X-Internal-Token header (sportbot).
+const AUTH_SCHEMES: { value: ServiceAdminAuthScheme; label: string }[] = [
+  { value: "bearer", label: "Authorization: Bearer" },
+  { value: "internal_token", label: "X-Internal-Token" },
 ];
 
 function serviceTypeLabel(t: ServiceType): string {
@@ -258,7 +266,7 @@ export default function ServicesPage() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-indigo-900">
-                        代理後台
+                        代理後台 · {svc.agent_admin_auth_scheme === "internal_token" ? "X-Internal-Token" : "Bearer"}
                       </div>
                       <div className="mt-0.5 truncate font-mono text-[11px] text-indigo-700">
                         {svc.agent_admin_base_url ?? "—"}
@@ -615,6 +623,7 @@ type ServiceFormState = {
   agent_admin_base_url: string;
   agent_admin_auth_token: string;
   agent_admin_auth_token_set: boolean;
+  agent_admin_auth_scheme: ServiceAdminAuthScheme;
 };
 
 function CreateServiceModal({
@@ -640,6 +649,7 @@ function CreateServiceModal({
     agent_admin_base_url: "",
     agent_admin_auth_token: "",
     agent_admin_auth_token_set: false,
+    agent_admin_auth_scheme: "bearer",
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -695,6 +705,7 @@ function CreateServiceModal({
         has_agent_admin?: boolean;
         agent_admin_base_url?: string;
         agent_admin_auth_token?: string;
+        agent_admin_auth_scheme?: ServiceAdminAuthScheme;
       };
       const body: CreateBody = {
         code: form.code.trim(),
@@ -715,6 +726,7 @@ function CreateServiceModal({
         // omit the field when the operator left it blank AND also didn't opt
         // into the admin-proxy; since we're inside this branch, always send.
         body.agent_admin_auth_token = form.agent_admin_auth_token;
+        body.agent_admin_auth_scheme = form.agent_admin_auth_scheme;
       }
       const created = await apiFetch<Service>("/api/v1/admin/services", {
         method: "POST",
@@ -776,6 +788,7 @@ function EditServiceModal({
     // if they want to change it.
     agent_admin_auth_token: "",
     agent_admin_auth_token_set: service.agent_admin_auth_token_set,
+    agent_admin_auth_scheme: service.agent_admin_auth_scheme,
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -827,6 +840,7 @@ function EditServiceModal({
         has_agent_admin?: boolean;
         agent_admin_base_url?: string;
         agent_admin_auth_token?: string;
+        agent_admin_auth_scheme?: ServiceAdminAuthScheme;
       };
       const body: PatchBody = {
         name: form.name.trim(),
@@ -854,6 +868,9 @@ function EditServiceModal({
         // COALESCE(nullable, existing)).
         if (form.agent_admin_auth_token !== "") {
           body.agent_admin_auth_token = form.agent_admin_auth_token;
+        }
+        if (form.agent_admin_auth_scheme !== service.agent_admin_auth_scheme) {
+          body.agent_admin_auth_scheme = form.agent_admin_auth_scheme;
         }
       }
       await apiFetch<Service>(`/api/v1/admin/services/${service.id}`, {
@@ -1240,7 +1257,31 @@ function ServiceFormModal({
                     className="h-9 w-full rounded-md border border-zinc-300 bg-white px-3 font-mono text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent"
                   />
                   <p className="mt-1 text-[11px] text-zinc-500">
-                    用於 win369 代理呼叫 upstream admin API 的 Bearer token；不會回傳給前端
+                    用於 win369 代理呼叫 upstream admin API 的 token；不會回傳給前端
+                  </p>
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-zinc-700">
+                    TOKEN 傳遞方式
+                  </span>
+                  <select
+                    value={form.agent_admin_auth_scheme}
+                    onChange={(e) =>
+                      update(
+                        "agent_admin_auth_scheme",
+                        e.target.value as ServiceAdminAuthScheme,
+                      )
+                    }
+                    className="h-9 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent"
+                  >
+                    {AUTH_SCHEMES.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[11px] text-zinc-500">
+                    bailine 用 Authorization Bearer；sportbot 用 X-Internal-Token
                   </p>
                 </label>
               </div>

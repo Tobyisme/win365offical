@@ -55,6 +55,48 @@ func (ns NullAdminScope) Value() (driver.Value, error) {
 	return string(ns.AdminScope), nil
 }
 
+type ServiceAdminAuthScheme string
+
+const (
+	ServiceAdminAuthSchemeBearer        ServiceAdminAuthScheme = "bearer"
+	ServiceAdminAuthSchemeInternalToken ServiceAdminAuthScheme = "internal_token"
+)
+
+func (e *ServiceAdminAuthScheme) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ServiceAdminAuthScheme(s)
+	case string:
+		*e = ServiceAdminAuthScheme(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ServiceAdminAuthScheme: %T", src)
+	}
+	return nil
+}
+
+type NullServiceAdminAuthScheme struct {
+	ServiceAdminAuthScheme ServiceAdminAuthScheme `json:"service_admin_auth_scheme"`
+	Valid                  bool                   `json:"valid"` // Valid is true if ServiceAdminAuthScheme is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullServiceAdminAuthScheme) Scan(value interface{}) error {
+	if value == nil {
+		ns.ServiceAdminAuthScheme, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ServiceAdminAuthScheme.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullServiceAdminAuthScheme) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ServiceAdminAuthScheme), nil
+}
+
 type ServiceType string
 
 const (
@@ -239,24 +281,25 @@ type PlatformConfig struct {
 }
 
 type Service struct {
-	ID                  uuid.UUID          `json:"id"`
-	Code                string             `json:"code"`
-	Name                string             `json:"name"`
-	Description         pgtype.Text        `json:"description"`
-	ServiceType         ServiceType        `json:"service_type"`
-	SsoMode             SsoMode            `json:"sso_mode"`
-	LaunchUrl           string             `json:"launch_url"`
-	IconUrl             pgtype.Text        `json:"icon_url"`
-	Enabled             bool               `json:"enabled"`
-	SortOrder           int32              `json:"sort_order"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	Maintenance         bool               `json:"maintenance"`
-	DeletedAt           pgtype.Timestamptz `json:"deleted_at"`
-	SsoSecret           string             `json:"sso_secret"`
-	HasAgentAdmin       bool               `json:"has_agent_admin"`
-	AgentAdminBaseUrl   pgtype.Text        `json:"agent_admin_base_url"`
-	AgentAdminAuthToken pgtype.Text        `json:"agent_admin_auth_token"`
+	ID                   uuid.UUID              `json:"id"`
+	Code                 string                 `json:"code"`
+	Name                 string                 `json:"name"`
+	Description          pgtype.Text            `json:"description"`
+	ServiceType          ServiceType            `json:"service_type"`
+	SsoMode              SsoMode                `json:"sso_mode"`
+	LaunchUrl            string                 `json:"launch_url"`
+	IconUrl              pgtype.Text            `json:"icon_url"`
+	Enabled              bool                   `json:"enabled"`
+	SortOrder            int32                  `json:"sort_order"`
+	CreatedAt            pgtype.Timestamptz     `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz     `json:"updated_at"`
+	Maintenance          bool                   `json:"maintenance"`
+	DeletedAt            pgtype.Timestamptz     `json:"deleted_at"`
+	SsoSecret            string                 `json:"sso_secret"`
+	HasAgentAdmin        bool                   `json:"has_agent_admin"`
+	AgentAdminBaseUrl    pgtype.Text            `json:"agent_admin_base_url"`
+	AgentAdminAuthToken  pgtype.Text            `json:"agent_admin_auth_token"`
+	AgentAdminAuthScheme ServiceAdminAuthScheme `json:"agent_admin_auth_scheme"`
 }
 
 type ServiceAccessLog struct {

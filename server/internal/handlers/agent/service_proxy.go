@@ -267,6 +267,7 @@ func (h *ServiceProxyHandler) serveHTTP(w http.ResponseWriter, r *http.Request, 
 
 		// Drop any client-owned auth / scope headers, then re-inject ours.
 		out.Header.Del("Authorization")
+		out.Header.Del("X-Internal-Token")
 		out.Header.Del("Cookie")
 		out.Header.Del("X-Agent-Scope")
 		out.Header.Del("X-Agent-Code")
@@ -275,8 +276,17 @@ func (h *ServiceProxyHandler) serveHTTP(w http.ResponseWriter, r *http.Request, 
 		if pctx.service.AgentAdminAuthToken.Valid {
 			token = strings.TrimSpace(pctx.service.AgentAdminAuthToken.String)
 		}
+		// Upstream auth scheme is stored per service. sportbot expects
+		// X-Internal-Token: <secret> (no bearer prefix); bailine expects the
+		// standard Authorization: Bearer <secret>. Defaulting to bearer keeps
+		// pre-existing rows working.
 		if token != "" {
-			out.Header.Set("Authorization", "Bearer "+token)
+			switch pctx.service.AgentAdminAuthScheme {
+			case sqlcgen.ServiceAdminAuthSchemeInternalToken:
+				out.Header.Set("X-Internal-Token", token)
+			default:
+				out.Header.Set("Authorization", "Bearer "+token)
+			}
 		}
 		out.Header.Set("X-Agent-Scope", pctx.agentLine.Code)
 
@@ -409,8 +419,25 @@ func (h *ServiceProxyHandler) serveWebSocket(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
+	// Mirror the REST path: set scheme-aware upstream auth header + X-Agent-Scope
+	// on the WS handshake. The URL also carries ?token= / ?agent_scope= as a
+	// legacy fallback for upstreams that read query params, but header-based is
+	// preferred (and required for sportbot's X-Internal-Token scheme).
+	wsHeader := http.Header{}
+	token := strings.TrimSpace(pctx.service.AgentAdminAuthToken.String)
+	if token != "" {
+		switch pctx.service.AgentAdminAuthScheme {
+		case sqlcgen.ServiceAdminAuthSchemeInternalToken:
+			wsHeader.Set("X-Internal-Token", token)
+		default:
+			wsHeader.Set("Authorization", "Bearer "+token)
+		}
+	}
+	wsHeader.Set("X-Agent-Scope", pctx.agentLine.Code)
+
 	upstreamConn, _, err := dial(dialCtx, upstream, &websocket.DialOptions{
 		HTTPClient: h.HTTPClient,
+		HTTPHeader: wsHeader,
 	})
 	if err != nil {
 		slog.WarnContext(r.Context(), "agent proxy: ws upstream dial failed",

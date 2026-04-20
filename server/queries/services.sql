@@ -69,7 +69,8 @@ SET
     maintenance            = COALESCE(sqlc.narg('maintenance')::boolean, maintenance),
     has_agent_admin        = COALESCE(sqlc.narg('has_agent_admin')::boolean, has_agent_admin),
     agent_admin_base_url   = COALESCE(sqlc.narg('agent_admin_base_url'), agent_admin_base_url),
-    agent_admin_auth_token = COALESCE(sqlc.narg('agent_admin_auth_token'), agent_admin_auth_token)
+    agent_admin_auth_token = COALESCE(sqlc.narg('agent_admin_auth_token'), agent_admin_auth_token),
+    agent_admin_auth_scheme = COALESCE(sqlc.narg('agent_admin_auth_scheme')::service_admin_auth_scheme, agent_admin_auth_scheme)
 WHERE id = $1
   AND deleted_at IS NULL
 RETURNING *;

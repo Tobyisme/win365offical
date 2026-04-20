@@ -31,7 +31,7 @@ INSERT INTO services (
     COALESCE($10::int, 0),
     COALESCE($11::boolean, false)
 )
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token, agent_admin_auth_scheme
 `
 
 type CreateServiceParams struct {
@@ -82,6 +82,7 @@ func (q *Queries) CreateService(ctx context.Context, arg CreateServiceParams) (S
 		&i.HasAgentAdmin,
 		&i.AgentAdminBaseUrl,
 		&i.AgentAdminAuthToken,
+		&i.AgentAdminAuthScheme,
 	)
 	return i, err
 }
@@ -99,7 +100,7 @@ func (q *Queries) DisableService(ctx context.Context, id uuid.UUID) error {
 }
 
 const getServiceByCode = `-- name: GetServiceByCode :one
-SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
+SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token, agent_admin_auth_scheme
 FROM services
 WHERE code = $1
   AND deleted_at IS NULL
@@ -128,12 +129,13 @@ func (q *Queries) GetServiceByCode(ctx context.Context, code string) (Service, e
 		&i.HasAgentAdmin,
 		&i.AgentAdminBaseUrl,
 		&i.AgentAdminAuthToken,
+		&i.AgentAdminAuthScheme,
 	)
 	return i, err
 }
 
 const getServiceByID = `-- name: GetServiceByID :one
-SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
+SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token, agent_admin_auth_scheme
 FROM services
 WHERE id = $1
   AND deleted_at IS NULL
@@ -162,12 +164,13 @@ func (q *Queries) GetServiceByID(ctx context.Context, id uuid.UUID) (Service, er
 		&i.HasAgentAdmin,
 		&i.AgentAdminBaseUrl,
 		&i.AgentAdminAuthToken,
+		&i.AgentAdminAuthScheme,
 	)
 	return i, err
 }
 
 const listServices = `-- name: ListServices :many
-SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
+SELECT id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token, agent_admin_auth_scheme
 FROM services
 WHERE deleted_at IS NULL
   AND ($1::boolean IS NULL
@@ -203,6 +206,7 @@ func (q *Queries) ListServices(ctx context.Context, enabled pgtype.Bool) ([]Serv
 			&i.HasAgentAdmin,
 			&i.AgentAdminBaseUrl,
 			&i.AgentAdminAuthToken,
+			&i.AgentAdminAuthScheme,
 		); err != nil {
 			return nil, err
 		}
@@ -219,7 +223,7 @@ UPDATE services
 SET sso_secret = encode(gen_random_bytes(32), 'hex')
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token, agent_admin_auth_scheme
 `
 
 func (q *Queries) RegenerateServiceSSOSecret(ctx context.Context, id uuid.UUID) (Service, error) {
@@ -244,6 +248,7 @@ func (q *Queries) RegenerateServiceSSOSecret(ctx context.Context, id uuid.UUID) 
 		&i.HasAgentAdmin,
 		&i.AgentAdminBaseUrl,
 		&i.AgentAdminAuthToken,
+		&i.AgentAdminAuthScheme,
 	)
 	return i, err
 }
@@ -253,7 +258,7 @@ UPDATE services
 SET sso_secret = $2
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token, agent_admin_auth_scheme
 `
 
 type SetServiceSSOSecretParams struct {
@@ -283,6 +288,7 @@ func (q *Queries) SetServiceSSOSecret(ctx context.Context, arg SetServiceSSOSecr
 		&i.HasAgentAdmin,
 		&i.AgentAdminBaseUrl,
 		&i.AgentAdminAuthToken,
+		&i.AgentAdminAuthScheme,
 	)
 	return i, err
 }
@@ -312,26 +318,28 @@ SET
     maintenance            = COALESCE($10::boolean, maintenance),
     has_agent_admin        = COALESCE($11::boolean, has_agent_admin),
     agent_admin_base_url   = COALESCE($12, agent_admin_base_url),
-    agent_admin_auth_token = COALESCE($13, agent_admin_auth_token)
+    agent_admin_auth_token = COALESCE($13, agent_admin_auth_token),
+    agent_admin_auth_scheme = COALESCE($14::service_admin_auth_scheme, agent_admin_auth_scheme)
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token
+RETURNING id, code, name, description, service_type, sso_mode, launch_url, icon_url, enabled, sort_order, created_at, updated_at, maintenance, deleted_at, sso_secret, has_agent_admin, agent_admin_base_url, agent_admin_auth_token, agent_admin_auth_scheme
 `
 
 type UpdateServiceParams struct {
-	ID                  uuid.UUID       `json:"id"`
-	Name                pgtype.Text     `json:"name"`
-	Description         pgtype.Text     `json:"description"`
-	ServiceType         NullServiceType `json:"service_type"`
-	SsoMode             NullSsoMode     `json:"sso_mode"`
-	LaunchUrl           pgtype.Text     `json:"launch_url"`
-	IconUrl             pgtype.Text     `json:"icon_url"`
-	Enabled             pgtype.Bool     `json:"enabled"`
-	SortOrder           pgtype.Int4     `json:"sort_order"`
-	Maintenance         pgtype.Bool     `json:"maintenance"`
-	HasAgentAdmin       pgtype.Bool     `json:"has_agent_admin"`
-	AgentAdminBaseUrl   pgtype.Text     `json:"agent_admin_base_url"`
-	AgentAdminAuthToken pgtype.Text     `json:"agent_admin_auth_token"`
+	ID                   uuid.UUID                  `json:"id"`
+	Name                 pgtype.Text                `json:"name"`
+	Description          pgtype.Text                `json:"description"`
+	ServiceType          NullServiceType            `json:"service_type"`
+	SsoMode              NullSsoMode                `json:"sso_mode"`
+	LaunchUrl            pgtype.Text                `json:"launch_url"`
+	IconUrl              pgtype.Text                `json:"icon_url"`
+	Enabled              pgtype.Bool                `json:"enabled"`
+	SortOrder            pgtype.Int4                `json:"sort_order"`
+	Maintenance          pgtype.Bool                `json:"maintenance"`
+	HasAgentAdmin        pgtype.Bool                `json:"has_agent_admin"`
+	AgentAdminBaseUrl    pgtype.Text                `json:"agent_admin_base_url"`
+	AgentAdminAuthToken  pgtype.Text                `json:"agent_admin_auth_token"`
+	AgentAdminAuthScheme NullServiceAdminAuthScheme `json:"agent_admin_auth_scheme"`
 }
 
 func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (Service, error) {
@@ -349,6 +357,7 @@ func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (S
 		arg.HasAgentAdmin,
 		arg.AgentAdminBaseUrl,
 		arg.AgentAdminAuthToken,
+		arg.AgentAdminAuthScheme,
 	)
 	var i Service
 	err := row.Scan(
@@ -370,6 +379,7 @@ func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (S
 		&i.HasAgentAdmin,
 		&i.AgentAdminBaseUrl,
 		&i.AgentAdminAuthToken,
+		&i.AgentAdminAuthScheme,
 	)
 	return i, err
 }

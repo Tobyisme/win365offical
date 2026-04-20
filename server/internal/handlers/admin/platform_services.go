@@ -31,9 +31,10 @@ type CreateServiceReq struct {
 	// Admin-proxy configuration (optional, off by default). When HasAgentAdmin
 	// is true, the upstream admin base URL must be provided. The auth token is
 	// optional — some upstreams don't require bearer auth.
-	HasAgentAdmin       *bool   `json:"has_agent_admin,omitempty"`
-	AgentAdminBaseURL   *string `json:"agent_admin_base_url,omitempty"`
-	AgentAdminAuthToken *string `json:"agent_admin_auth_token,omitempty"`
+	HasAgentAdmin        *bool   `json:"has_agent_admin,omitempty"`
+	AgentAdminBaseURL    *string `json:"agent_admin_base_url,omitempty"`
+	AgentAdminAuthToken  *string `json:"agent_admin_auth_token,omitempty"`
+	AgentAdminAuthScheme *string `json:"agent_admin_auth_scheme,omitempty"`
 }
 
 func (req CreateServiceReq) validate() error {
@@ -68,6 +69,9 @@ func (req CreateServiceReq) validate() error {
 			return httpx.ErrBadRequest("agent_admin_base_url is required when has_agent_admin is true")
 		}
 	}
+	if req.AgentAdminAuthScheme != nil && !isValidAuthScheme(*req.AgentAdminAuthScheme) {
+		return httpx.ErrBadRequest("invalid agent_admin_auth_scheme")
+	}
 	return nil
 }
 
@@ -85,9 +89,10 @@ type UpdateServiceReq struct {
 	// Admin-proxy configuration. All optional on PATCH; callers may send any
 	// subset. The base URL is validated when has_agent_admin is being turned on
 	// (either via this patch or already-true on the row).
-	HasAgentAdmin       *bool   `json:"has_agent_admin,omitempty"`
-	AgentAdminBaseURL   *string `json:"agent_admin_base_url,omitempty"`
-	AgentAdminAuthToken *string `json:"agent_admin_auth_token,omitempty"`
+	HasAgentAdmin        *bool   `json:"has_agent_admin,omitempty"`
+	AgentAdminBaseURL    *string `json:"agent_admin_base_url,omitempty"`
+	AgentAdminAuthToken  *string `json:"agent_admin_auth_token,omitempty"`
+	AgentAdminAuthScheme *string `json:"agent_admin_auth_scheme,omitempty"`
 }
 
 func (req UpdateServiceReq) validate() error {
@@ -107,6 +112,9 @@ func (req UpdateServiceReq) validate() error {
 	}
 	if req.SSOMode != nil && !isValidSSOMode(*req.SSOMode) {
 		return httpx.ErrBadRequest("invalid sso_mode")
+	}
+	if req.AgentAdminAuthScheme != nil && !isValidAuthScheme(*req.AgentAdminAuthScheme) {
+		return httpx.ErrBadRequest("invalid agent_admin_auth_scheme")
 	}
 	return nil
 }
@@ -134,9 +142,10 @@ type ServiceResponse struct {
 	Maintenance            bool                   `json:"maintenance"`
 	DeletedAt              pgtype.Timestamptz     `json:"deleted_at"`
 	SsoSecret              string                 `json:"sso_secret"`
-	HasAgentAdmin          bool                   `json:"has_agent_admin"`
-	AgentAdminBaseURL      pgtype.Text            `json:"agent_admin_base_url"`
-	AgentAdminAuthTokenSet bool                   `json:"agent_admin_auth_token_set"`
+	HasAgentAdmin          bool                             `json:"has_agent_admin"`
+	AgentAdminBaseURL      pgtype.Text                      `json:"agent_admin_base_url"`
+	AgentAdminAuthTokenSet bool                             `json:"agent_admin_auth_token_set"`
+	AgentAdminAuthScheme   sqlcgen.ServiceAdminAuthScheme   `json:"agent_admin_auth_scheme"`
 }
 
 // toServiceResponse converts a sqlcgen.Service to the redacted JSON shape.
@@ -160,6 +169,7 @@ func toServiceResponse(s sqlcgen.Service) ServiceResponse {
 		HasAgentAdmin:          s.HasAgentAdmin,
 		AgentAdminBaseURL:      s.AgentAdminBaseUrl,
 		AgentAdminAuthTokenSet: s.AgentAdminAuthToken.Valid && s.AgentAdminAuthToken.String != "",
+		AgentAdminAuthScheme:   s.AgentAdminAuthScheme,
 	}
 }
 
@@ -188,6 +198,18 @@ func isValidSSOMode(s string) bool {
 		sqlcgen.SsoModeQueryToken,
 		sqlcgen.SsoModeSignedUrl,
 		sqlcgen.SsoModeInternalJwt:
+		return true
+	}
+	return false
+}
+
+// isValidAuthScheme gates the agent_admin_auth_scheme input against the DB
+// enum. Empty string is rejected here; callers should short-circuit nil
+// (field omitted) before invoking.
+func isValidAuthScheme(s string) bool {
+	switch sqlcgen.ServiceAdminAuthScheme(s) {
+	case sqlcgen.ServiceAdminAuthSchemeBearer,
+		sqlcgen.ServiceAdminAuthSchemeInternalToken:
 		return true
 	}
 	return false
@@ -317,11 +339,19 @@ func (h *PlatformHandler) CreateService(w http.ResponseWriter, r *http.Request) 
 		} else {
 			tokenPtr = pgtype.Text{String: "", Valid: true}
 		}
+		var schemePtr sqlcgen.NullServiceAdminAuthScheme
+		if req.AgentAdminAuthScheme != nil {
+			schemePtr = sqlcgen.NullServiceAdminAuthScheme{
+				ServiceAdminAuthScheme: sqlcgen.ServiceAdminAuthScheme(*req.AgentAdminAuthScheme),
+				Valid:                  true,
+			}
+		}
 		row, err = qtx.UpdateService(ctx, sqlcgen.UpdateServiceParams{
-			ID:                  row.ID,
-			HasAgentAdmin:       pgtype.Bool{Bool: true, Valid: true},
-			AgentAdminBaseUrl:   pgtype.Text{String: base, Valid: true},
-			AgentAdminAuthToken: tokenPtr,
+			ID:                   row.ID,
+			HasAgentAdmin:        pgtype.Bool{Bool: true, Valid: true},
+			AgentAdminBaseUrl:    pgtype.Text{String: base, Valid: true},
+			AgentAdminAuthToken:  tokenPtr,
+			AgentAdminAuthScheme: schemePtr,
 		})
 		if err != nil {
 			slog.ErrorContext(ctx, "apply agent-admin fields (create) failed", slog.Any("err", err))
@@ -465,6 +495,12 @@ func (h *PlatformHandler) UpdateService(w http.ResponseWriter, r *http.Request) 
 		HasAgentAdmin:       boolPtr(req.HasAgentAdmin),
 		AgentAdminBaseUrl:   textPtr(req.AgentAdminBaseURL),
 		AgentAdminAuthToken: textPtr(req.AgentAdminAuthToken),
+	}
+	if req.AgentAdminAuthScheme != nil {
+		params.AgentAdminAuthScheme = sqlcgen.NullServiceAdminAuthScheme{
+			ServiceAdminAuthScheme: sqlcgen.ServiceAdminAuthScheme(*req.AgentAdminAuthScheme),
+			Valid:                  true,
+		}
 	}
 	if req.ServiceType != nil {
 		params.ServiceType = sqlcgen.NullServiceType{

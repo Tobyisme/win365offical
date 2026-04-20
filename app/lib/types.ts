@@ -4,6 +4,7 @@
 export type AdminScope = "platform" | "agent_line";
 export type ServiceType = "analysis" | "prediction" | "data" | "other";
 export type SSOMode = "public" | "query_token" | "signed_url" | "internal_jwt";
+export type ServiceAdminAuthScheme = "bearer" | "internal_token";
 
 export type AdminUser = {
   id: string;
@@ -59,6 +60,10 @@ export type Service = {
   // Indicator only — the raw token value is never sent to the client.
   // true means "upstream bearer token is configured", false means "no token".
   agent_admin_auth_token_set: boolean;
+  // Controls how the Go proxy sends the upstream admin token. "bearer" emits
+  // `Authorization: Bearer <token>` (default / bailine); "internal_token" emits
+  // `X-Internal-Token: <token>` (sportbot).
+  agent_admin_auth_scheme: ServiceAdminAuthScheme;
 };
 
 // ServiceAdminGrantView mirrors admin/ServiceAdminGrantView from

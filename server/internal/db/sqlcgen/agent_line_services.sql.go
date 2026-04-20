@@ -58,7 +58,7 @@ func (q *Queries) IsServiceEnabledForAgentLine(ctx context.Context, arg IsServic
 const listAgentLineServices = `-- name: ListAgentLineServices :many
 SELECT
     agent_line_services.id, agent_line_services.agent_line_id, agent_line_services.service_id, agent_line_services.enabled, agent_line_services.granted_by, agent_line_services.granted_at, agent_line_services.notes, agent_line_services.created_at, agent_line_services.updated_at,
-    services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret, services.has_agent_admin, services.agent_admin_base_url, services.agent_admin_auth_token
+    services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret, services.has_agent_admin, services.agent_admin_base_url, services.agent_admin_auth_token, services.agent_admin_auth_scheme
 FROM agent_line_services
 JOIN services ON services.id = agent_line_services.service_id
 WHERE agent_line_services.agent_line_id = $1
@@ -107,6 +107,7 @@ func (q *Queries) ListAgentLineServices(ctx context.Context, agentLineID uuid.UU
 			&i.Service.HasAgentAdmin,
 			&i.Service.AgentAdminBaseUrl,
 			&i.Service.AgentAdminAuthToken,
+			&i.Service.AgentAdminAuthScheme,
 		); err != nil {
 			return nil, err
 		}
@@ -119,7 +120,7 @@ func (q *Queries) ListAgentLineServices(ctx context.Context, agentLineID uuid.UU
 }
 
 const listEnabledServicesForAgentLine = `-- name: ListEnabledServicesForAgentLine :many
-SELECT services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret, services.has_agent_admin, services.agent_admin_base_url, services.agent_admin_auth_token
+SELECT services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret, services.has_agent_admin, services.agent_admin_base_url, services.agent_admin_auth_token, services.agent_admin_auth_scheme
 FROM agent_line_services
 JOIN services ON services.id = agent_line_services.service_id
 WHERE agent_line_services.agent_line_id = $1
@@ -159,6 +160,7 @@ func (q *Queries) ListEnabledServicesForAgentLine(ctx context.Context, agentLine
 			&i.HasAgentAdmin,
 			&i.AgentAdminBaseUrl,
 			&i.AgentAdminAuthToken,
+			&i.AgentAdminAuthScheme,
 		); err != nil {
 			return nil, err
 		}

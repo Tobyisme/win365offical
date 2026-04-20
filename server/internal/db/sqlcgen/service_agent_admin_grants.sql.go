@@ -58,7 +58,7 @@ func (q *Queries) IsServiceAdminGrantedToAgentLine(ctx context.Context, arg IsSe
 }
 
 const listServiceAdminGrantsByAgentLine = `-- name: ListServiceAdminGrantsByAgentLine :many
-SELECT services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret, services.has_agent_admin, services.agent_admin_base_url, services.agent_admin_auth_token
+SELECT services.id, services.code, services.name, services.description, services.service_type, services.sso_mode, services.launch_url, services.icon_url, services.enabled, services.sort_order, services.created_at, services.updated_at, services.maintenance, services.deleted_at, services.sso_secret, services.has_agent_admin, services.agent_admin_base_url, services.agent_admin_auth_token, services.agent_admin_auth_scheme
 FROM service_agent_admin_grants
 JOIN services ON services.id = service_agent_admin_grants.service_id
 WHERE service_agent_admin_grants.agent_line_id = $1
@@ -104,6 +104,7 @@ func (q *Queries) ListServiceAdminGrantsByAgentLine(ctx context.Context, agentLi
 			&i.Service.HasAgentAdmin,
 			&i.Service.AgentAdminBaseUrl,
 			&i.Service.AgentAdminAuthToken,
+			&i.Service.AgentAdminAuthScheme,
 		); err != nil {
 			return nil, err
 		}
