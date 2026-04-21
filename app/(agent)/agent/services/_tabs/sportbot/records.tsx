@@ -9,8 +9,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/app/lib/api";
-
-const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
+import { useServicePrefix } from "@/app/lib/service-prefix";
 
 // --- Types / constants (inlined from upstream lib/api.ts) ---
 type SportKey =
@@ -719,7 +718,9 @@ function RecordsSidebarControls({
 }
 
 // Build the query string for /recommendations; mirrors upstream api.ts.
+// `base` is the dispatcher-provided `${prefix}/api/admin` subtree.
 function buildRecommendationsPath(
+  base: string,
   gameDate: string | undefined,
   options: { includeFinal?: boolean; allDates?: boolean; sport?: SportKey },
 ): string {
@@ -729,10 +730,11 @@ function buildRecommendationsPath(
     options.allDates ? "all_dates=true" : "",
     options.sport ? `sport=${options.sport}` : "",
   ].filter(Boolean);
-  return `${PROXY_BASE}/recommendations${params.length ? `?${params.join("&")}` : ""}`;
+  return `${base}/recommendations${params.length ? `?${params.join("&")}` : ""}`;
 }
 
 export default function SportbotRecordsTab() {
+  const PROXY_BASE = `${useServicePrefix("sportbot")}/api/admin`;
   const [records, setRecords] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
@@ -754,7 +756,7 @@ export default function SportbotRecordsTab() {
         const results = await Promise.all(
           SPORT_OPTIONS.map((s) =>
             apiFetch<{ recommendations: Recommendation[] }>(
-              buildRecommendationsPath(date, {
+              buildRecommendationsPath(PROXY_BASE, date, {
                 includeFinal: true,
                 allDates: !date,
                 sport: s,
@@ -769,7 +771,7 @@ export default function SportbotRecordsTab() {
         setRecords(allRecs);
       } else {
         const response = await apiFetch<{ recommendations: Recommendation[] }>(
-          buildRecommendationsPath(date, {
+          buildRecommendationsPath(PROXY_BASE, date, {
             includeFinal: true,
             allDates: !date,
             sport: nextSport,

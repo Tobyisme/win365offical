@@ -10,6 +10,8 @@
 import { use } from "react";
 import type { ComponentType } from "react";
 
+import { ServicePrefixProvider } from "@/app/lib/service-prefix";
+
 import SportbotAnalysis from "../../_tabs/sportbot/analysis";
 import SportbotRecommended from "../../_tabs/sportbot/recommended";
 import SportbotRecords from "../../_tabs/sportbot/records";
@@ -20,7 +22,6 @@ import SportbotLottery539 from "../../_tabs/sportbot/lottery539";
 import BailineDashboard from "../../_tabs/bailine/dashboard";
 import BailineOverview from "../../_tabs/bailine/overview";
 import BailineAnalysis from "../../_tabs/bailine/analysis";
-import BailineStats from "../../_tabs/bailine/stats";
 
 type Params = { code: string; tab: string };
 
@@ -38,7 +39,6 @@ const TABS: Record<string, Record<string, ComponentType>> = {
     dashboard: BailineDashboard,
     overview: BailineOverview,
     analysis: BailineAnalysis,
-    stats: BailineStats,
   },
 };
 
@@ -64,5 +64,9 @@ export default function ServiceAdminTabPage({
       </div>
     );
   }
-  return <Comp />;
+  return (
+    <ServicePrefixProvider prefix={`/api/agent/services/${code}`}>
+      <Comp />
+    </ServicePrefixProvider>
+  );
 }

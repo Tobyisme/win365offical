@@ -26,18 +26,14 @@ export type ServiceAdminTab = {
 export const SERVICE_ADMIN_TABS: Record<string, ServiceAdminTab[]> = {
   sportbot: [
     { slug: "analysis", label: "盤口分析" },
-    { slug: "recommended", label: "推薦牌卡" },
-    { slug: "records", label: "推薦紀錄" },
+    { slug: "recommended", label: "已推薦" },
+    { slug: "records", label: "歷史紀錄" },
     { slug: "codes", label: "授權碼" },
-    { slug: "subscriptions", label: "訂閱戶" },
-    { slug: "agents", label: "代理商" },
-    { slug: "lottery539", label: "539" },
   ],
   bailine: [
-    { slug: "dashboard", label: "Dashboard" },
-    { slug: "overview", label: "Overview" },
-    { slug: "analysis", label: "Analysis" },
-    { slug: "stats", label: "Stats" },
+    { slug: "dashboard", label: "即時監控" },
+    { slug: "overview", label: "用戶設定" },
+    { slug: "analysis", label: "參數設定" },
   ],
 };
 

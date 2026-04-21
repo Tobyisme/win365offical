@@ -30,7 +30,7 @@ import {
   Trash2,
 } from "./_lib/icons";
 import {
-  api,
+  useSportbotApi,
   SPORT_LABELS,
   SPORT_FILTER_LABELS,
   SPORT_OPTIONS,
@@ -1306,6 +1306,7 @@ export default function AnalysisTab({
 }: {
   pageMode?: AnalysisPageMode;
 }) {
+  const api = useSportbotApi();
   const [odds, setOdds] = useState<GameOdds[]>([]);
   const [recs, setRecs] = useState<Recommendation[]>([]);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);

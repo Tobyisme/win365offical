@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/app/lib/api";
+import { useServicePrefix } from "@/app/lib/service-prefix";
 
 interface Subscription {
   id: number;
@@ -20,7 +21,8 @@ interface Subscription {
   is_permanent: boolean;
 }
 
-const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
+// PROXY_BASE is built inside the component from useServicePrefix() so the
+// same code runs under both /agent/services and /platform/services.
 
 function IconRefresh({ size = 13 }: { size?: number }) {
   return (
@@ -69,6 +71,7 @@ function OverviewStat({
 }
 
 export default function SportbotSubscriptionsTab() {
+  const PROXY_BASE = `${useServicePrefix("sportbot")}/api/admin`;
   const [subs, setSubs] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +117,8 @@ export default function SportbotSubscriptionsTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [PROXY_BASE]);
 
   const stats = useMemo(
     () => ({

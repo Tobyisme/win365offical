@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { bailineApi } from "./_lib/api";
+import { useBailineApi } from "./_lib/api";
 import type { BacPrediction, BacStats } from "./_lib/api";
 
 type BadgeVariant = "blue" | "red" | "green" | "slate";
@@ -239,6 +239,7 @@ function DailyTrendChart({ data }: { data: DailyPoint[] }) {
 /* ───────── Main ───────── */
 
 export default function BailineStatsTab() {
+  const bailineApi = useBailineApi();
   const [stats, setStats] = useState<BacStats | null>(null);
   const [predictions, setPredictions] = useState<BacPrediction[]>([]);
   const [loading, setLoading] = useState(true);
@@ -285,7 +286,7 @@ export default function BailineStatsTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [bailineApi]);
 
   const chartData = useMemo(() => buildDailyChart(predictions), [predictions]);
   const sortedTables = useMemo(

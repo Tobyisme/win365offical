@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "@/app/lib/api";
 
-import { bailineApi } from "./_lib/api";
+import { useBailineApi } from "./_lib/api";
 import type { BacAgent, BacUser } from "./_lib/api";
 
 /* ───────── helpers ───────── */
@@ -199,6 +199,7 @@ type ModalState =
   | { type: "notify"; user: BacUser };
 
 export default function BailineOverviewTab() {
+  const bailineApi = useBailineApi();
   const [agents, setAgents] = useState<BacAgent[]>([]);
   const [users, setUsers] = useState<BacUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -267,7 +268,7 @@ export default function BailineOverviewTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [bailineApi]);
 
   const userStats = useMemo(
     () => ({

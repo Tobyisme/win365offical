@@ -13,6 +13,7 @@ import (
 	"win369/server/internal/handlers"
 	adminh "win369/server/internal/handlers/admin"
 	agenth "win369/server/internal/handlers/agent"
+	platformh "win369/server/internal/handlers/platform"
 	"win369/server/internal/httpx"
 	"win369/server/internal/line"
 )
@@ -44,6 +45,7 @@ func NewRouter() http.Handler {
 	platformH := adminh.NewPlatformHandler(app.Pool)
 	agentLineH := adminh.NewAgentLineHandler(app.Pool)
 	agentProxyH := agenth.NewServiceProxyHandler(nil) // nil → falls back to app.Queries
+	platformProxyH := platformh.NewServiceProxyHandler(nil)
 	bannersH := handlers.NewBannersHandler(app.Pool)
 	adminBannersH := adminh.NewBannersHandler(app.Pool)
 	webhookH := line.NewWebhookHandler(app.Config.LINE.ChannelSecret)
@@ -273,6 +275,17 @@ func NewRouter() http.Handler {
 		// Everything else under the :code prefix is a plain HTTP reverse
 		// proxy. Use HandleFunc so GET/POST/PATCH/PUT/DELETE all land here.
 		r.HandleFunc("/*", agentProxyH.ProxyHTTP)
+	})
+
+	// Platform-scope reverse proxy — same shape as the agent proxy but without
+	// X-Agent-Scope injection, so the upstream serves full super-admin views
+	// (cross-line stats, scans, etc.). Platform admins use this to operate each
+	// service's own back office through a single win369-branded UI.
+	r.Route("/api/platform/services/{code}", func(r chi.Router) {
+		r.Use(httpx.EnforceOrigin)
+		r.Use(auth.RequireAdmin(string(agentline.ScopePlatform)))
+		r.HandleFunc("/ws/*", platformProxyH.ProxyWebSocket)
+		r.HandleFunc("/*", platformProxyH.ProxyHTTP)
 	})
 
 	return r

@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, ApiError } from "@/app/lib/api";
+import { useServicePrefix } from "@/app/lib/service-prefix";
 
 // --- Types (inlined from upstream lib/api.ts) ---
 interface AuthCode {
@@ -47,7 +48,8 @@ interface CreateCodePayload {
   agent_id?: number;
 }
 
-const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
+// Upstream sportbot FastAPI admin subtree — the per-tab proxy base is built
+// from the dispatcher-provided prefix (agent or platform) plus /api/admin.
 
 const PLATFORM_OPTIONS = ["博粹", "AT", "T8"] as const;
 
@@ -291,6 +293,7 @@ function Toast({ message }: { message: string }) {
 }
 
 export default function SportbotCodesTab() {
+  const PROXY_BASE = `${useServicePrefix("sportbot")}/api/admin`;
   const [codes, setCodes] = useState<AuthCode[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -366,7 +369,8 @@ export default function SportbotCodesTab() {
     return () => {
       cancelled = true;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [PROXY_BASE]);
 
   const stats = useMemo(
     () => ({

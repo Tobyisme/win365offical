@@ -21,7 +21,7 @@ import {
   X,
 } from "./_lib/icons";
 import {
-  api,
+  useSportbotApi,
   type Agent,
   type AgentBinding,
   type CreateAgentPayload,
@@ -105,6 +105,7 @@ function CopyableBlock({
 }
 
 export default function AgentsTab() {
+  const api = useSportbotApi();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
@@ -142,7 +143,8 @@ export default function AgentsTab() {
 
   useEffect(() => {
     void load();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
 
   const handleSave = async () => {
     const code = form.agent_code?.trim();

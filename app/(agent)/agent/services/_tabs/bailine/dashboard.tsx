@@ -18,7 +18,6 @@
 
 import { useEffect, useState } from "react";
 
-import { bailineApi } from "./_lib/api";
 import type {
   BacAccuracyMap,
   BacSession,
@@ -419,25 +418,7 @@ export default function BailineDashboardTab() {
     sendCommand,
   } = useBailineWs();
 
-  const [scanRunning, setScanRunning] = useState(false);
-  const [scanLoading, setScanLoading] = useState(true);
   const [ackToast, setAckToast] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    bailineApi.scan
-      .status()
-      .then((res) => {
-        if (!cancelled) setScanRunning(res.running);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setScanLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (!lastAck) return;
@@ -451,26 +432,6 @@ export default function BailineDashboardTab() {
     const t = setTimeout(() => setAckToast(""), 2500);
     return () => clearTimeout(t);
   }, [lastAck]);
-
-  const toggleScan = async () => {
-    setScanLoading(true);
-    try {
-      if (scanRunning) {
-        await bailineApi.scan.stop();
-        setScanRunning(false);
-      } else {
-        await bailineApi.scan.start();
-        setScanRunning(true);
-      }
-    } catch {
-      const res = await bailineApi.scan
-        .status()
-        .catch(() => ({ running: scanRunning }));
-      setScanRunning(res.running);
-    } finally {
-      setScanLoading(false);
-    }
-  };
 
   const tableList = Array.from(tables.values()).sort((a, b) =>
     a.table_id.localeCompare(b.table_id),
@@ -513,27 +474,6 @@ export default function BailineDashboardTab() {
           <span className="text-xs text-zinc-500">
             {tableList.length} 桌運行中
           </span>
-        </div>
-
-        <div className="ml-auto flex items-center gap-2">
-          <span
-            className={`text-xs font-medium ${scanRunning ? "text-amber-700" : "text-zinc-500"}`}
-          >
-            {scanLoading ? "..." : scanRunning ? "全掃學習中" : "全掃已停止"}
-          </span>
-          <button
-            type="button"
-            onClick={() => void toggleScan()}
-            disabled={scanLoading}
-            className={[
-              "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50",
-              scanRunning
-                ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
-            ].join(" ")}
-          >
-            {scanLoading ? "…" : scanRunning ? "停止" : "啟動"}
-          </button>
         </div>
       </div>
 

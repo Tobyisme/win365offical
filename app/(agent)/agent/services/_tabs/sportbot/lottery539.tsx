@@ -16,8 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { apiFetch, ApiError } from "@/app/lib/api";
-
-const PROXY_BASE = "/api/agent/services/sportbot/api/admin";
+import { useServicePrefix } from "@/app/lib/service-prefix";
 
 // --- Types (inlined) ---
 interface Lottery539Draw {
@@ -495,6 +494,7 @@ export default function SportbotLottery539Tab({
 }: {
   onSidebarContentChange?: (content: ReactNode | null) => void;
 } = {}) {
+  const PROXY_BASE = `${useServicePrefix("sportbot")}/api/admin`;
   const [rangeMode, setRangeMode] = useState<RangeMode>("1m");
   const [anchorMonth, setAnchorMonth] = useState(currentMonthValue);
   const [customStart, setCustomStart] = useState(startOfMonthValue);

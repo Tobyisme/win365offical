@@ -386,8 +386,15 @@ func (h *ServiceProxyHandler) ProxyWebSocket(w http.ResponseWriter, r *http.Requ
 // serveWebSocket is the post-gate half of ProxyWebSocket. Split out so a future
 // test can drive it directly once we have a WS mock story.
 func (h *ServiceProxyHandler) serveWebSocket(w http.ResponseWriter, r *http.Request, pctx *proxyContext) {
-	// Translate http(s) base URL into ws(s) and append the remainder path.
-	upstream := buildWebSocketURL(pctx.baseURL, pctx.remainder, r.URL.RawQuery, pctx.agentLine.Code, pctx.service.AgentAdminAuthToken.String)
+	// chi's `/ws/*` pattern strips the `/ws/` prefix when populating the
+	// wildcard, so pctx.remainder is just e.g. "dashboard". The bailine
+	// upstream exposes WebSocket routes under `/ws/...` on the same origin,
+	// so we have to put the prefix back before joining with the base path.
+	// If a future service ever exposes its WS tree under a different root,
+	// encode that as a services.agent_admin_ws_path column — for now, the
+	// client-side contract is that /ws/* means /ws/* upstream too.
+	wsRemainder := "ws/" + pctx.remainder
+	upstream := buildWebSocketURL(pctx.baseURL, wsRemainder, r.URL.RawQuery, pctx.agentLine.Code, pctx.service.AgentAdminAuthToken.String)
 
 	// Accept the client upgrade first. The client never needs a subprotocol
 	// negotiation from us — we just forward whatever the upstream wants.

@@ -12,6 +12,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useServicePrefix } from "@/app/lib/service-prefix";
+
 import type {
   BacAccuracyMap,
   BacCommandAck,
@@ -55,6 +57,7 @@ function normalizeSession(raw: Record<string, unknown>): BacSession {
 }
 
 export function useBailineWs() {
+  const prefix = useServicePrefix("bailine");
   const [connected, setConnected] = useState(false);
   const [tables, setTables] = useState<Map<string, BacWsTableState>>(new Map());
   const [predictions, setPredictions] = useState<DashboardPrediction[]>([]);
@@ -89,7 +92,7 @@ export function useBailineWs() {
       return;
     }
 
-    const url = bailineDashboardWsUrl();
+    const url = bailineDashboardWsUrl(prefix);
     if (!url) return;
 
     let ws: WebSocket;
@@ -287,7 +290,7 @@ export function useBailineWs() {
         // ignore malformed messages
       }
     };
-  }, [flushTables]);
+  }, [flushTables, prefix]);
 
   useEffect(() => {
     mountedRef.current = true;

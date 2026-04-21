@@ -23,9 +23,9 @@ const CORE_NAV_ITEMS: { href: string; label: string }[] = [
 // a module constant so we don't accidentally diverge between reads and writes.
 const MANAGED_SERVICES_GROUP_KEY = "managed-services";
 
-// isPathActive centralises the "is this href active?" check used by both the
-// sidebar and the mobile strip. We special-case /agent (the dashboard index)
-// because pathname.startsWith("/agent") would light up for EVERY agent page.
+// isPathActive centralises the "is this href active?" check used by the
+// sidebar links. /agent (the dashboard index) is special-cased because
+// pathname.startsWith("/agent") would light up for EVERY agent page.
 function isPathActive(pathname: string, href: string): boolean {
   if (href === "/agent") return pathname === "/agent";
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -42,19 +42,19 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
     AgentAdminServiceSummary[] | null
   >(null);
 
-  // Collapsed/expanded state for every group entry in the sidebar. The initial
-  // state is derived from the current route so a deep-link to e.g.
-  // /agent/services/sportbot/codes lands with the relevant groups already open.
+  // Collapsed/expanded state per group. `undefined` means "never toggled" and
+  // is treated as expanded by `isOpen`, so groups default-open until the user
+  // explicitly collapses one.
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+
+  // Mobile drawer visibility. Desktop (md+) renders the sidebar inline and
+  // ignores this.
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const displayUsername = admin?.username ?? null;
   const displayCode = agentCode ?? "—";
 
-  // Fetch the admin-proxy service list once per authenticated session. Uses
-  // the shared apiFetch client so cookie-based auth + refresh-retry behave
-  // exactly like the rest of the agent console. Errors are swallowed with a
-  // console warning — the sidebar degrades gracefully to the core nav rather
-  // than blocking the whole shell behind a network failure.
+  // Fetch the admin-proxy service list once per authenticated session.
   useEffect(() => {
     if (!isAuthed || !agentCode) {
       setAdminServices(null);
@@ -72,9 +72,6 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
         }
       } catch (err) {
         if (cancelled) return;
-        // 401 here is already handled by apiFetch's refresh loop; anything
-        // that escapes means the cookie really is dead or the endpoint is
-        // unreachable. Log once so ops can spot backend regressions.
         if (!(err instanceof ApiError)) {
           console.warn("load admin-proxy services failed", err);
         }
@@ -86,19 +83,14 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
     };
   }, [isAuthed, agentCode]);
 
-  // Seed the expansion state from the current route. We run this every time
-  // the path changes so browser back/forward into a deep service tab re-opens
-  // the groups that contain it. We DON'T reset unrelated groups the user may
-  // have toggled manually — we only ever turn groups on, never off.
+  // Seed the expansion state from the current route. We only ever turn groups
+  // on (never off) so user toggles are preserved across navigation.
   useEffect(() => {
     setExpanded((prev) => {
       const next = { ...prev };
       if (pathname.startsWith("/agent/services")) {
         next[MANAGED_SERVICES_GROUP_KEY] = true;
-        // Extract the service code from /agent/services/{code}/... and mark
-        // it open too. Split safely — a bare /agent/services shouldn't crash.
         const parts = pathname.split("/").filter(Boolean);
-        // parts = ["agent", "services", code?, tab?]
         const code = parts[2];
         if (code) next[`service:${code}`] = true;
       }
@@ -106,13 +98,35 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
     });
   }, [pathname]);
 
+  // Auto-close the mobile drawer whenever the route changes so a tap on a
+  // nav link doesn't leave the sheet hanging.
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [pathname]);
+
+  // Lock body scroll while the drawer is open on mobile.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (sidebarOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [sidebarOpen]);
+
+  // Default-expanded: undefined means "never toggled" → show open. Only an
+  // explicit false (user collapsed) keeps a group closed.
+  const isOpen = useCallback(
+    (key: string) => expanded[key] !== false,
+    [expanded],
+  );
+
   const toggleGroup = useCallback((key: string) => {
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+    setExpanded((prev) => ({ ...prev, [key]: prev[key] === false }));
   }, []);
 
-  // Pre-sort services by sort_order then name for a stable sidebar. Returned
-  // server-side order would be fine too — the extra defensive sort guards
-  // against a future backend change that forgets the ORDER BY clause.
   const sortedAdminServices = useMemo(() => {
     if (!adminServices) return [];
     return [...adminServices].sort((a, b) => {
@@ -123,116 +137,156 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
 
   const showManagedServicesGroup = sortedAdminServices.length > 0;
 
-  // The mobile strip keeps the flat navigation of the original shell — the
-  // collapsible tree is a poor fit on a single-row horizontal scroller. We
-  // still inject a "管理服務" entry that deep-links to the first available
-  // service tab so users on narrow viewports can reach them.
-  const mobileExtraItems = useMemo(() => {
-    if (!showManagedServicesGroup) return [];
-    return sortedAdminServices.map((svc) => {
-      const tabs = tabsForService(svc.code);
-      const first = tabs[0];
-      return {
-        href: `/agent/services/${svc.code}/${first.slug}`,
-        label: svc.name,
-      };
-    });
-  }, [showManagedServicesGroup, sortedAdminServices]);
-
   return (
     <div className="flex min-h-screen bg-zinc-50 text-zinc-900">
-      {/* Sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-white lg:flex">
-        <div className="flex h-14 items-center gap-2 border-b border-zinc-200 px-5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="Win365" className="h-8 w-8 object-contain" />
-          <div className="leading-tight">
-            <div className="text-sm font-semibold text-zinc-900">Win365</div>
-            <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-              Agent Console
+      {/* Mobile backdrop — only visible when the drawer is open. Tapping it
+          closes the drawer so the user doesn't have to hunt for a close button. */}
+      {sidebarOpen && (
+        <button
+          type="button"
+          aria-label="關閉選單"
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden"
+        />
+      )}
+
+      {/* Sidebar wrapper: fixed drawer on mobile, sticky column on md+.
+          `[&>aside]:!flex` forces the inner aside (hidden by default below
+          md via its own class) to render while we slide it in. */}
+      <div
+        className={[
+          "fixed inset-y-0 left-0 z-50 transition-transform duration-200 ease-out",
+          "md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0 md:self-start md:transition-none",
+          "[&>aside]:!flex",
+          sidebarOpen ? "translate-x-0" : "-translate-x-full",
+        ].join(" ")}
+      >
+        <aside className="hidden h-screen w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
+          <div className="flex h-14 items-center gap-2 border-b border-zinc-200 px-5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Win365"
+              className="h-8 w-8 object-contain"
+            />
+            <div className="leading-tight">
+              <div className="text-sm font-semibold text-zinc-900">Win365</div>
+              <div className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                Agent Console
+              </div>
             </div>
           </div>
-        </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <ul className="space-y-1">
-            {CORE_NAV_ITEMS.map((item) => {
-              const active = isPathActive(pathname, item.href);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className={sidebarLinkClasses(active)}
+          <nav className="flex-1 overflow-y-auto px-3 py-4">
+            <ul className="space-y-1">
+              {CORE_NAV_ITEMS.map((item) => {
+                const active = isPathActive(pathname, item.href);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      className={sidebarLinkClasses(active)}
+                    >
+                      <span>{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+
+              {showManagedServicesGroup && (
+                <li className="pt-3">
+                  <CollapsibleGroup
+                    label="管理服務"
+                    expanded={isOpen(MANAGED_SERVICES_GROUP_KEY)}
+                    onToggle={() => toggleGroup(MANAGED_SERVICES_GROUP_KEY)}
+                    active={pathname.startsWith("/agent/services")}
                   >
-                    <span>{item.label}</span>
-                  </Link>
+                    <ul className="mt-1 space-y-1 border-l border-zinc-200 pl-3">
+                      {sortedAdminServices.map((svc) => {
+                        const tabs = tabsForService(svc.code);
+                        const groupKey = `service:${svc.code}`;
+                        const basePath = `/agent/services/${svc.code}`;
+                        const groupActive = pathname.startsWith(
+                          `${basePath}/`,
+                        );
+                        return (
+                          <li key={svc.id}>
+                            <CollapsibleGroup
+                              label={svc.name}
+                              expanded={isOpen(groupKey)}
+                              onToggle={() => toggleGroup(groupKey)}
+                              active={groupActive}
+                              dense
+                            >
+                              <ul className="mt-1 space-y-0.5 border-l border-zinc-200 pl-3">
+                                {tabs.map((tab) => {
+                                  const href = `${basePath}/${tab.slug}`;
+                                  const tabActive = isPathActive(
+                                    pathname,
+                                    href,
+                                  );
+                                  return (
+                                    <li key={tab.slug}>
+                                      <Link
+                                        href={href}
+                                        className={sidebarLinkClasses(
+                                          tabActive,
+                                          { dense: true },
+                                        )}
+                                      >
+                                        <span>{tab.label}</span>
+                                      </Link>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </CollapsibleGroup>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </CollapsibleGroup>
                 </li>
-              );
-            })}
+              )}
+            </ul>
+          </nav>
 
-            {showManagedServicesGroup && (
-              <li className="pt-3">
-                <CollapsibleGroup
-                  label="管理服務"
-                  expanded={!!expanded[MANAGED_SERVICES_GROUP_KEY]}
-                  onToggle={() => toggleGroup(MANAGED_SERVICES_GROUP_KEY)}
-                  active={pathname.startsWith("/agent/services")}
-                >
-                  <ul className="mt-1 space-y-1 border-l border-zinc-200 pl-3">
-                    {sortedAdminServices.map((svc) => {
-                      const tabs = tabsForService(svc.code);
-                      const groupKey = `service:${svc.code}`;
-                      const basePath = `/agent/services/${svc.code}`;
-                      const groupActive = pathname.startsWith(`${basePath}/`);
-                      return (
-                        <li key={svc.id}>
-                          <CollapsibleGroup
-                            label={svc.name}
-                            expanded={!!expanded[groupKey]}
-                            onToggle={() => toggleGroup(groupKey)}
-                            active={groupActive}
-                            dense
-                          >
-                            <ul className="mt-1 space-y-0.5 border-l border-zinc-200 pl-3">
-                              {tabs.map((tab) => {
-                                const href = `${basePath}/${tab.slug}`;
-                                const tabActive = isPathActive(pathname, href);
-                                return (
-                                  <li key={tab.slug}>
-                                    <Link
-                                      href={href}
-                                      className={sidebarLinkClasses(
-                                        tabActive,
-                                        { dense: true },
-                                      )}
-                                    >
-                                      <span>{tab.label}</span>
-                                    </Link>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          </CollapsibleGroup>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </CollapsibleGroup>
-              </li>
-            )}
-          </ul>
-        </nav>
-
-        <div className="border-t border-zinc-200 px-4 py-3 text-[11px] text-zinc-500">
-          v0.1 · Agent Line
-        </div>
-      </aside>
+          <div className="border-t border-zinc-200 px-4 py-3 text-[11px] text-zinc-500">
+            v0.1 · Agent Line
+          </div>
+        </aside>
+      </div>
 
       {/* Main column */}
       <div className="flex flex-1 min-w-0 flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-30 h-14 border-b border-zinc-200 bg-white px-3 sm:px-6 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {/* Hamburger — visible below md, where the drawer replaces the
+                inline sidebar. */}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="開啟選單"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-zinc-700 hover:bg-zinc-100 md:hidden"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+                aria-hidden
+              >
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+              </svg>
+            </button>
+
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-xs font-semibold text-zinc-700">
               {displayCode.slice(0, 2)}
             </div>
@@ -267,36 +321,6 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
           </div>
         </header>
 
-        {/* Mobile nav strip */}
-        <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-3 py-2 no-scrollbar lg:hidden">
-          {CORE_NAV_ITEMS.map((item) => {
-            const active = isPathActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={mobileNavClasses(active)}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-          {mobileExtraItems.map((item) => {
-            const active = pathname.startsWith(
-              item.href.split("/").slice(0, 4).join("/"),
-            );
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={mobileNavClasses(active)}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {booting ? (
             <div className="flex h-full items-center justify-center text-sm text-zinc-500">
@@ -315,10 +339,6 @@ export default function AgentShell({ children }: { children: React.ReactNode }) 
 
 // ---- Presentation helpers --------------------------------------------------
 
-// sidebarLinkClasses centralises the active/hover styling for every link in
-// the sidebar tree so the nested rows stay visually consistent with the
-// top-level rows. `dense` shrinks the padding for sub-tab rows so the tree
-// doesn't sprawl vertically.
 function sidebarLinkClasses(
   active: boolean,
   opts: { dense?: boolean } = {},
@@ -332,25 +352,6 @@ function sidebarLinkClasses(
   return `${base} ${state}`;
 }
 
-// mobileNavClasses mirrors the pre-existing mobile strip styling so the
-// horizontal scroller keeps its current look; we just reuse it for both core
-// and injected items.
-function mobileNavClasses(active: boolean): string {
-  const base =
-    "whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors sm:py-1.5 sm:text-xs";
-  const state = active
-    ? "bg-zinc-100 text-zinc-900"
-    : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900";
-  return `${base} ${state}`;
-}
-
-// CollapsibleGroup renders a sidebar section whose children slide down when
-// expanded. The chevron flips with a small rotation; we deliberately avoid a
-// height-animation library (max-height + transition is brittle for nested
-// groups with variable content heights, and React's layout effects make the
-// perceived flicker worse than just toggling visibility). `dense` reuses the
-// same smaller typography as a sub-tab row so nested groups don't look
-// heavier than the tabs underneath them.
 function CollapsibleGroup({
   label,
   expanded,
@@ -390,8 +391,6 @@ function CollapsibleGroup({
 }
 
 function Chevron({ expanded }: { expanded: boolean }) {
-  // Inline SVG so we don't pull a new icon dependency for a single chevron.
-  // rotate-90 gives the "expanded" state visually without animation machinery.
   return (
     <svg
       viewBox="0 0 20 20"

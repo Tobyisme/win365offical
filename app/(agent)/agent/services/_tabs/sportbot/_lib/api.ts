@@ -11,7 +11,10 @@
 // proxy is transparent, so the contract is identical to what the upstream
 // frontend sees from sportbot's FastAPI directly.
 
+import { useMemo } from "react";
+
 import { apiFetch } from "@/app/lib/api";
+import { useServicePrefix } from "@/app/lib/service-prefix";
 
 // --- Sport / league ---
 export type SportKey =
@@ -188,12 +191,10 @@ export interface CreateCodePayload {
   agent_id?: number;
 }
 
-// Upstream sportbot FastAPI admin base — whatever the router expects AFTER
-// the proxy prefix. Kept as a constant so the per-section helpers below
-// read cleanly.
-const PREFIX = "/api/agent/services/sportbot";
+// Upstream sportbot FastAPI admin subtree — whatever the router expects
+// AFTER the proxy prefix. Kept as a constant so the per-section helpers
+// below read cleanly.
 const ADMIN = "/api/admin";
-const BASE = `${PREFIX}${ADMIN}`;
 
 function buildQuery(parts: Array<string | false | null | undefined>): string {
   const filtered = parts.filter(
@@ -202,112 +203,137 @@ function buildQuery(parts: Array<string | false | null | undefined>): string {
   return filtered.length ? `?${filtered.join("&")}` : "";
 }
 
-export const api = {
-  codes: {
-    list: () => apiFetch<{ codes: AuthCode[] }>(`${BASE}/codes`),
-    create: (payload: CreateCodePayload) =>
-      apiFetch<{ code: AuthCode }>(`${BASE}/codes`, {
-        method: "POST",
-        body: payload,
-      }),
-    toggle: (id: number, is_active: boolean) =>
-      apiFetch<{ code: AuthCode }>(`${BASE}/codes/${id}`, {
-        method: "PATCH",
-        body: { is_active },
-      }),
-    delete: (id: number) =>
-      apiFetch<{ ok: boolean }>(`${BASE}/codes/${id}`, { method: "DELETE" }),
-  },
-  subscriptions: {
-    list: () =>
-      apiFetch<{ subscriptions: Subscription[] }>(`${BASE}/subscriptions`),
-  },
-  odds: {
-    list: (game_date?: string, sport: SportKey = "nba") =>
-      apiFetch<OddsResponse>(
-        `${BASE}/odds${buildQuery([
-          game_date ? `game_date=${game_date}` : "",
-          `sport=${sport}`,
-        ])}`,
-      ),
-    sync: (game_date?: string, sport: SportKey = "nba") =>
-      apiFetch<OddsResponse>(`${BASE}/odds/sync`, {
-        method: "POST",
-        body: {
-          ...(game_date ? { game_date } : {}),
-          sport,
-        },
-      }),
-    dispatchSync: (game_date?: string, sport: SportKey = "nba") =>
-      apiFetch<OddsSyncDispatchResponse>(`${BASE}/odds/sync/dispatch`, {
-        method: "POST",
-        body: {
-          ...(game_date ? { game_date } : {}),
-          sport,
-        },
-      }),
-  },
-  recommendations: {
-    list: (
-      game_date?: string,
-      options?: { includeFinal?: boolean; allDates?: boolean; sport?: SportKey },
-    ) =>
-      apiFetch<{ recommendations: Recommendation[] }>(
-        `${BASE}/recommendations${buildQuery([
-          game_date ? `game_date=${game_date}` : "",
-          options?.includeFinal ? "include_final=true" : "",
-          options?.allDates ? "all_dates=true" : "",
-          options?.sport ? `sport=${options.sport}` : "",
-        ])}`,
-      ),
-    save: (payload: {
-      id?: number;
-      game_odds_id: number;
-      game_date: string;
-      pick: string;
-      pick_type: string;
-      pick_result_side?: "away" | "home" | "draw" | null;
-      analysis: string;
-      is_published: boolean;
-    }) =>
-      apiFetch<{ recommendation: Recommendation }>(`${BASE}/recommendations`, {
-        method: "POST",
-        body: payload,
-      }),
-    togglePublish: (id: number, is_active: boolean) =>
-      apiFetch<{ recommendation: Recommendation }>(
-        `${BASE}/recommendations/${id}/publish`,
-        {
+// createSportbotApi builds the per-request API object. The prefix is
+// injected so the SAME tab components can call either the agent proxy
+// (`/api/agent/services/sportbot`) or the platform proxy
+// (`/api/platform/services/sportbot`) depending on which dispatcher mounted
+// them. Returned object is a plain literal — safe to memoize on prefix.
+export function createSportbotApi(prefix: string) {
+  const BASE = `${prefix}${ADMIN}`;
+  return {
+    codes: {
+      list: () => apiFetch<{ codes: AuthCode[] }>(`${BASE}/codes`),
+      create: (payload: CreateCodePayload) =>
+        apiFetch<{ code: AuthCode }>(`${BASE}/codes`, {
+          method: "POST",
+          body: payload,
+        }),
+      toggle: (id: number, is_active: boolean) =>
+        apiFetch<{ code: AuthCode }>(`${BASE}/codes/${id}`, {
           method: "PATCH",
           body: { is_active },
+        }),
+      delete: (id: number) =>
+        apiFetch<{ ok: boolean }>(`${BASE}/codes/${id}`, { method: "DELETE" }),
+    },
+    subscriptions: {
+      list: () =>
+        apiFetch<{ subscriptions: Subscription[] }>(`${BASE}/subscriptions`),
+    },
+    odds: {
+      list: (game_date?: string, sport: SportKey = "nba") =>
+        apiFetch<OddsResponse>(
+          `${BASE}/odds${buildQuery([
+            game_date ? `game_date=${game_date}` : "",
+            `sport=${sport}`,
+          ])}`,
+        ),
+      sync: (game_date?: string, sport: SportKey = "nba") =>
+        apiFetch<OddsResponse>(`${BASE}/odds/sync`, {
+          method: "POST",
+          body: {
+            ...(game_date ? { game_date } : {}),
+            sport,
+          },
+        }),
+      dispatchSync: (game_date?: string, sport: SportKey = "nba") =>
+        apiFetch<OddsSyncDispatchResponse>(`${BASE}/odds/sync/dispatch`, {
+          method: "POST",
+          body: {
+            ...(game_date ? { game_date } : {}),
+            sport,
+          },
+        }),
+    },
+    recommendations: {
+      list: (
+        game_date?: string,
+        options?: {
+          includeFinal?: boolean;
+          allDates?: boolean;
+          sport?: SportKey;
         },
-      ),
-    delete: (id: number) =>
-      apiFetch<{ ok: boolean }>(`${BASE}/recommendations/${id}`, {
-        method: "DELETE",
-      }),
-  },
-  agents: {
-    list: () => apiFetch<{ agents: Agent[] }>(`${BASE}/agents`),
-    create: (payload: CreateAgentPayload) =>
-      apiFetch<{ agent: Agent }>(`${BASE}/agents`, {
-        method: "POST",
-        body: payload,
-      }),
-    update: (id: number, payload: UpdateAgentPayload) =>
-      apiFetch<{ agent: Agent }>(`${BASE}/agents/${id}`, {
-        method: "PATCH",
-        body: payload,
-      }),
-    delete: (id: number) =>
-      apiFetch<{ ok: boolean }>(`${BASE}/agents/${id}`, { method: "DELETE" }),
-    listBindings: (agentId: number) =>
-      apiFetch<{ bindings: AgentBinding[] }>(
-        `${BASE}/agents/${agentId}/bindings`,
-      ),
-    deleteBinding: (bindingId: number) =>
-      apiFetch<{ ok: boolean }>(`${BASE}/agents/bindings/${bindingId}`, {
-        method: "DELETE",
-      }),
-  },
-};
+      ) =>
+        apiFetch<{ recommendations: Recommendation[] }>(
+          `${BASE}/recommendations${buildQuery([
+            game_date ? `game_date=${game_date}` : "",
+            options?.includeFinal ? "include_final=true" : "",
+            options?.allDates ? "all_dates=true" : "",
+            options?.sport ? `sport=${options.sport}` : "",
+          ])}`,
+        ),
+      save: (payload: {
+        id?: number;
+        game_odds_id: number;
+        game_date: string;
+        pick: string;
+        pick_type: string;
+        pick_result_side?: "away" | "home" | "draw" | null;
+        analysis: string;
+        is_published: boolean;
+      }) =>
+        apiFetch<{ recommendation: Recommendation }>(
+          `${BASE}/recommendations`,
+          {
+            method: "POST",
+            body: payload,
+          },
+        ),
+      togglePublish: (id: number, is_active: boolean) =>
+        apiFetch<{ recommendation: Recommendation }>(
+          `${BASE}/recommendations/${id}/publish`,
+          {
+            method: "PATCH",
+            body: { is_active },
+          },
+        ),
+      delete: (id: number) =>
+        apiFetch<{ ok: boolean }>(`${BASE}/recommendations/${id}`, {
+          method: "DELETE",
+        }),
+    },
+    agents: {
+      list: () => apiFetch<{ agents: Agent[] }>(`${BASE}/agents`),
+      create: (payload: CreateAgentPayload) =>
+        apiFetch<{ agent: Agent }>(`${BASE}/agents`, {
+          method: "POST",
+          body: payload,
+        }),
+      update: (id: number, payload: UpdateAgentPayload) =>
+        apiFetch<{ agent: Agent }>(`${BASE}/agents/${id}`, {
+          method: "PATCH",
+          body: payload,
+        }),
+      delete: (id: number) =>
+        apiFetch<{ ok: boolean }>(`${BASE}/agents/${id}`, { method: "DELETE" }),
+      listBindings: (agentId: number) =>
+        apiFetch<{ bindings: AgentBinding[] }>(
+          `${BASE}/agents/${agentId}/bindings`,
+        ),
+      deleteBinding: (bindingId: number) =>
+        apiFetch<{ ok: boolean }>(`${BASE}/agents/bindings/${bindingId}`, {
+          method: "DELETE",
+        }),
+    },
+  };
+}
+
+export type SportbotApi = ReturnType<typeof createSportbotApi>;
+
+// useSportbotApi is the hook every sportbot tab component now uses. Reads
+// the prefix from ServicePrefixProvider (agent or platform) and memoizes
+// the API object so effects depending on `api.*` don't re-fire each render.
+export function useSportbotApi(): SportbotApi {
+  const prefix = useServicePrefix("sportbot");
+  return useMemo(() => createSportbotApi(prefix), [prefix]);
+}

@@ -11,9 +11,10 @@
 // All types below mirror the upstream bailine admin DTOs verbatim — they are
 // the contract the Express router hands back through the proxy.
 
-import { apiFetch } from "@/app/lib/api";
+import { useMemo } from "react";
 
-const PREFIX = "/api/agent/services/bailine";
+import { apiFetch } from "@/app/lib/api";
+import { useServicePrefix } from "@/app/lib/service-prefix";
 
 export interface BacUser {
   id: number;
@@ -131,89 +132,111 @@ export interface BacWsPrediction {
 // cleanly.
 const ADMIN = "/api/admin";
 
-export const bailineApi = {
-  agents: {
-    list: () => apiFetch<{ agents: BacAgent[] }>(`${PREFIX}${ADMIN}/agents`),
-    create: (payload: { agent_code: string; name: string }) =>
-      apiFetch<{ agent: BacAgent }>(`${PREFIX}${ADMIN}/agents`, {
-        method: "POST",
-        body: payload,
-      }),
-    update: (id: number, payload: { name?: string; is_active?: boolean }) =>
-      apiFetch<{ agent: BacAgent }>(`${PREFIX}${ADMIN}/agents/${id}`, {
-        method: "PATCH",
-        body: payload,
-      }),
-    delete: (id: number) =>
-      apiFetch<{ ok: boolean }>(`${PREFIX}${ADMIN}/agents/${id}`, {
-        method: "DELETE",
-      }),
-  },
-  users: {
-    list: () => apiFetch<{ users: BacUser[] }>(`${PREFIX}${ADMIN}/users`),
-    update: (
-      id: number,
-      payload: { total_hours?: number; expires_at?: string; is_active?: boolean },
-    ) =>
-      apiFetch<{ user: BacUser }>(`${PREFIX}${ADMIN}/users/${id}`, {
-        method: "PATCH",
-        body: payload,
-      }),
-    toggle: (id: number) =>
-      apiFetch<{ user: BacUser }>(`${PREFIX}${ADMIN}/users/${id}/toggle`, {
-        method: "PATCH",
-      }),
-    addTime: (id: number, hours: number, notify: boolean = true) =>
-      apiFetch<{ user: BacUser }>(`${PREFIX}${ADMIN}/users/${id}/add-time`, {
-        method: "POST",
-        body: { hours, notify },
-      }),
-    notify: (id: number, message: string) =>
-      apiFetch<{ ok: boolean }>(`${PREFIX}${ADMIN}/users/${id}/notify`, {
-        method: "POST",
-        body: { message },
-      }),
-  },
-  analysis: {
-    getConfig: () =>
-      apiFetch<{ config: BacConfigEntry[] | Record<string, number> }>(
-        `${PREFIX}${ADMIN}/analysis/config`,
-      ),
-    updateConfig: (updates: Record<string, number>) =>
-      apiFetch<{ config: BacConfigEntry[] | Record<string, number> }>(
-        `${PREFIX}${ADMIN}/analysis/config`,
-        {
+// createBailineApi builds the per-request API object. The prefix is injected
+// (rather than hardcoded) so the SAME tab components can call either the
+// agent proxy (`/api/agent/services/bailine`) or the platform proxy
+// (`/api/platform/services/bailine`) depending on which dispatcher mounted
+// them. The returned object is a plain literal — safe to memoize on prefix.
+export function createBailineApi(prefix: string) {
+  return {
+    agents: {
+      list: () => apiFetch<{ agents: BacAgent[] }>(`${prefix}${ADMIN}/agents`),
+      create: (payload: { agent_code: string; name: string }) =>
+        apiFetch<{ agent: BacAgent }>(`${prefix}${ADMIN}/agents`, {
+          method: "POST",
+          body: payload,
+        }),
+      update: (id: number, payload: { name?: string; is_active?: boolean }) =>
+        apiFetch<{ agent: BacAgent }>(`${prefix}${ADMIN}/agents/${id}`, {
           method: "PATCH",
-          body: updates,
+          body: payload,
+        }),
+      delete: (id: number) =>
+        apiFetch<{ ok: boolean }>(`${prefix}${ADMIN}/agents/${id}`, {
+          method: "DELETE",
+        }),
+    },
+    users: {
+      list: () => apiFetch<{ users: BacUser[] }>(`${prefix}${ADMIN}/users`),
+      update: (
+        id: number,
+        payload: {
+          total_hours?: number;
+          expires_at?: string;
+          is_active?: boolean;
         },
-      ),
-    accuracy: () =>
-      apiFetch<{ accuracies: BacAccuracyMap }>(
-        `${PREFIX}${ADMIN}/analysis/accuracy`,
-      ),
-  },
-  stats: {
-    get: (days: number = 7) =>
-      apiFetch<BacStats>(`${PREFIX}${ADMIN}/stats?days=${days}`),
-    predictions: (limit: number = 50) =>
-      apiFetch<{ predictions: BacPrediction[] }>(
-        `${PREFIX}${ADMIN}/predictions?limit=${limit}`,
-      ),
-  },
-  scan: {
-    status: () => apiFetch<{ running: boolean }>(`${PREFIX}${ADMIN}/scan`),
-    start: (platform?: "mt" | "dg") =>
-      apiFetch<{ ok: boolean }>(`${PREFIX}${ADMIN}/scan/start`, {
-        method: "POST",
-        body: platform ? { platform } : {},
-      }),
-    stop: (platform?: "mt" | "dg") =>
-      apiFetch<{ ok: boolean }>(`${PREFIX}${ADMIN}/scan/stop`, {
-        method: "POST",
-        body: platform ? { platform } : {},
-      }),
-  },
-};
+      ) =>
+        apiFetch<{ user: BacUser }>(`${prefix}${ADMIN}/users/${id}`, {
+          method: "PATCH",
+          body: payload,
+        }),
+      toggle: (id: number) =>
+        apiFetch<{ user: BacUser }>(`${prefix}${ADMIN}/users/${id}/toggle`, {
+          method: "PATCH",
+        }),
+      addTime: (id: number, hours: number, notify: boolean = true) =>
+        apiFetch<{ user: BacUser }>(`${prefix}${ADMIN}/users/${id}/add-time`, {
+          method: "POST",
+          body: { hours, notify },
+        }),
+      notify: (id: number, message: string) =>
+        apiFetch<{ ok: boolean }>(`${prefix}${ADMIN}/users/${id}/notify`, {
+          method: "POST",
+          body: { message },
+        }),
+    },
+    analysis: {
+      getConfig: () =>
+        apiFetch<{ config: BacConfigEntry[] | Record<string, number> }>(
+          `${prefix}${ADMIN}/analysis/config`,
+        ),
+      updateConfig: (updates: Record<string, number>) =>
+        apiFetch<{ config: BacConfigEntry[] | Record<string, number> }>(
+          `${prefix}${ADMIN}/analysis/config`,
+          {
+            method: "PATCH",
+            body: updates,
+          },
+        ),
+      accuracy: () =>
+        apiFetch<{ accuracies: BacAccuracyMap }>(
+          `${prefix}${ADMIN}/analysis/accuracy`,
+        ),
+    },
+    stats: {
+      get: (days: number = 7) =>
+        apiFetch<BacStats>(`${prefix}${ADMIN}/stats?days=${days}`),
+      predictions: (limit: number = 50) =>
+        apiFetch<{ predictions: BacPrediction[] }>(
+          `${prefix}${ADMIN}/predictions?limit=${limit}`,
+        ),
+    },
+    scan: {
+      status: () => apiFetch<{ running: boolean }>(`${prefix}${ADMIN}/scan`),
+      start: (platform?: "mt" | "dg") =>
+        apiFetch<{ ok: boolean }>(`${prefix}${ADMIN}/scan/start`, {
+          method: "POST",
+          body: platform ? { platform } : {},
+        }),
+      stop: (platform?: "mt" | "dg") =>
+        apiFetch<{ ok: boolean }>(`${prefix}${ADMIN}/scan/stop`, {
+          method: "POST",
+          body: platform ? { platform } : {},
+        }),
+    },
+  };
+}
+
+export type BailineApi = ReturnType<typeof createBailineApi>;
+
+// useBailineApi is the hook every bailine tab component now uses. It reads
+// the prefix from ServicePrefixProvider (agent or platform) and memoizes the
+// API object so downstream effects depending on `api.*` don't re-fire every
+// render.
+export function useBailineApi(): BailineApi {
+  const prefix = useServicePrefix("bailine");
+  return useMemo(() => createBailineApi(prefix), [prefix]);
+}
 
 // Build the WS URL for the dashboard stream. Proxy path matches the upstream
 // `/ws/dashboard` route; `/api/agent/services/bailine/ws/dashboard` is
@@ -227,7 +250,12 @@ export const bailineApi = {
 // headers, so the agent-line resolver middleware relies on the query fallback
 // to scope the upgrade to the right tenant. Read from the same localStorage
 // key AgentAuthContext writes after login.
-export function bailineDashboardWsUrl(): string {
+// bailineDashboardWsUrl builds the browser-facing WS URL using the proxy
+// prefix supplied by the dispatcher. On the agent subdomain we also append
+// `?agent_code=…` as a query fallback because the browser WS API can't set
+// custom headers; on the platform subdomain the agent-line resolver isn't
+// involved, so the query param is harmless either way.
+export function bailineDashboardWsUrl(prefix: string): string {
   if (typeof window === "undefined") return "";
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   let agentCode = "";
@@ -238,5 +266,5 @@ export function bailineDashboardWsUrl(): string {
     // useBailineWs will loop its 3s reconnect — not great, but bounded.
   }
   const qs = agentCode ? `?agent_code=${encodeURIComponent(agentCode)}` : "";
-  return `${proto}//${window.location.host}${PREFIX}/ws/dashboard${qs}`;
+  return `${proto}//${window.location.host}${prefix}/ws/dashboard${qs}`;
 }
